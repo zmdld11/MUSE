@@ -20,6 +20,8 @@ export default function App() {
   const viewMode = usePlayerStore((s) => s.viewMode);
   const project = usePlayerStore((s) => s.project);
   const theme = usePlayerStore((s) => s.theme);
+  const minVelocity = usePlayerStore((s) => s.minVelocity);
+  const minDuration = usePlayerStore((s) => s.minDuration);
   const [dropActive, setDropActive] = useState(false);
 
   // 窗口拖入装载（issue #1）：音频±lrc→一键管线；mid 产物/文件夹→直接装载
@@ -45,6 +47,11 @@ export default function App() {
     const ids = new Set(visibleTracks(project).map((t) => t.id));
     midiEngine.setAudibility(ids);
   }, [project?.tracks]);
+
+  // 音符过滤（强度/最短时长）→ MIDI 调度（卷帘绘制各自订阅 store）
+  useEffect(() => {
+    midiEngine.setNoteFilter(minVelocity, minDuration);
+  }, [minVelocity, minDuration]);
 
   // 粗粒度时间节流（只供文字时间码；卷帘/进度条走各自 rAF）
   useEffect(() => {
@@ -121,7 +128,15 @@ function GlobalOverlays() {
           <p className="text-sm text-content-2">{loading}</p>
         </div>
       )}
-      {processing && <ProcessingOverlay stage={processing.stage} pct={processing.pct} label={processing.label} elapsed={processing.elapsed} />}
+      {processing && (
+        <ProcessingOverlay
+          stage={processing.stage}
+          pct={processing.pct}
+          label={processing.label}
+          elapsed={processing.elapsed}
+          coarse={processing.coarse}
+        />
+      )}
     </>
   );
 }
@@ -139,9 +154,34 @@ function ProcessingOverlay(props: {
   pct: number;
   label: string;
   elapsed: number;
+  coarse?: boolean;
 }) {
   const idx = PIPE_STEPS.findIndex((s) => s.id === props.stage);
   const activeIdx = props.stage === "done" ? PIPE_STEPS.length : idx;
+  // 粗谱已就绪：浮层收成右下角小卡片，让用户先看卷帘先听粗谱
+  if (props.coarse) {
+    return (
+      <div className="fixed bottom-6 right-6 z-50 w-[260px] rounded-xl border border-stroke bg-surface-1/95 px-4 py-3 shadow-2xl">
+        <div className="mb-1 flex items-center gap-2 text-xs font-medium text-content-1">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+          粗谱预览已出 · 精修中
+        </div>
+        <div className="mb-2 truncate text-[11px] text-content-3">
+          {props.label || "精修完成后自动替换"}
+        </div>
+        <div className="h-1 w-full overflow-hidden rounded-full bg-surface-2">
+          <div
+            className="h-full rounded-full bg-accent transition-[width] duration-500"
+            style={{ width: `${Math.max(1, Math.min(100, props.pct))}%` }}
+          />
+        </div>
+        <div className="tnum mt-1.5 flex justify-between text-[10px] text-content-3">
+          <span>{Math.floor(props.pct)}%</span>
+          <span>已用 {formatTime(props.elapsed)}</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-base/70 backdrop-blur-md">
       <div className="w-[440px] max-w-[88vw] rounded-2xl border border-stroke bg-surface-1/95 px-8 py-7 shadow-2xl">

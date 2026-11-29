@@ -6,9 +6,14 @@ HTTP 桥（默认 127.0.0.1:8420，stdlib 零依赖）：
   GET  /health              探活（前端用它判断桥是否启动）
   POST /transcribe          音频 body（文件名放 x-filename 头，URL 编码）
                            → {"job": "<id>"}；单 GPU 串行，忙时 409
-  GET  /progress/<id>       {"stage","pct","label","elapsed"}（阶段内按预估
-                           时长线性插值，转写按 i/n 实进度）
-  GET  /files/<id>/<path>   产物（index.json / notation/** / *.mid）
+  POST /rebpm/<id>          手动 BPM 只重记谱（body {"bpm": 100}）→ 重写
+                           notation/index/info，不动分离与转写产物
+  GET  /progress/<id>       {"stage","pct","label","elapsed","coarse"}（阶段内按预估
+                           时长线性插值，转写按 i/n 实进度；coarse=粗谱预览就绪）
+  GET  /files/<id>/<path>   产物（index.json / notation/** / *.mid / coarse.mid）
+
+粗谱预览：任务启动时并行起独立子进程（coarse_preview.py，ONNX CPU）写
+coarse.mid，前端轮询到 coarse=true 即可先看先听；失败/超时静默，不影响精修。
 
 用法：
   env/python.exe pipeline_server.py            # 前端"选择文件"前先起它
@@ -34,6 +39,7 @@ SE = Path(__file__).resolve().parent
 sys.path.insert(0, str(SE))
 JOBS_ROOT = SE / "output" / "web_jobs"
 PORT = 8420
+COARSE_TIMEOUT = 240  # 粗谱预览子进程上限（秒）；超时静默放弃，不影响精修
 
 # 阶段 → (pct 起点, pct 终点, 预估秒[阶段内插值用])
 # 2026-08-31 上调：分离段已是三模型串行（VER-SEP bigshifts4 + Mega 钢琴
@@ -62,7 +68,8 @@ def _persist(jid: str) -> None:
         j = _JOBS.get(jid)
         if not j:
             return
-        snap = {k: j.get(k) for k in ("stage", "pct", "label", "md5", "t0")}
+        snap = {k: j.get(k) for k in ("stage", "pct", "label", "md5", "t0",
+                                      "coarse", "audio")}
     try:
         (JOBS_ROOT / jid / "job.json").write_text(
             json.dumps(snap, ensure_ascii=False), encoding="utf-8")
@@ -90,7 +97,11 @@ def _load_persisted() -> None:
                 "stage": stage, "pct": 100.0 if stage == "done" else 0.0,
                 "label": snap.get("label", ""), "md5": snap.get("md5", ""),
                 "t0": float(snap.get("t0", _now())), "stage_t0": _now(),
-                "sub_i": 0, "sub_n": 0, "dir": str(d)}
+                "sub_i": 0, "sub_n": 0, "dir": str(d),
+                "coarse": bool(snap.get("coarse")),
+                "audio": str(snap.get("audio")
+                             or next(iter(sorted(d.glob("*.flac")) + sorted(d.glob("*.wav"))
+                                           + sorted(d.glob("*.mp3"))), ""))}
 
 
 def _set(job_id: str, **kw) -> None:
@@ -135,7 +146,41 @@ def _on_stage(job_id: str):
     return cb
 
 
+def _coarse_worker(job_id: str, audio_path: str, out_dir: Path) -> None:
+    """粗谱预览：子进程跑轻量帧级模型写 coarse.mid（ONNX/CPU，不占 GPU）。
+
+    纯体验层：成功置 coarse 标志供前端先看先听；失败/超时一律静默，
+    精修链路照常。CUDA_VISIBLE_DEVICES="" 双保险——即使未来换 GPU 后端
+    也不会与精修抢显存。"""
+    script = SE / "coarse_preview.py"
+    if not script.exists():
+        return
+    env = dict(os.environ)
+    env["CUDA_VISIBLE_DEVICES"] = ""
+    env.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+    try:
+        import subprocess
+        r = subprocess.run(
+            [sys.executable, str(script), audio_path,
+             str(out_dir / "coarse.mid")],
+            env=env, capture_output=True, text=True, timeout=COARSE_TIMEOUT)
+        if r.returncode != 0 or not (out_dir / "coarse.mid").exists():
+            tail = (r.stderr or "").strip().splitlines()[-1:] or [""]
+            print(f"[job {job_id}] coarse preview skipped "
+                  f"(rc={r.returncode}) {tail[0][:200]}", flush=True)
+            return
+        _set(job_id, coarse=True)
+        _persist(job_id)
+        print(f"[job {job_id}] coarse preview ready", flush=True)
+    except Exception as e:  # noqa: BLE001（粗谱失败绝不外溢）
+        print(f"[job {job_id}] coarse preview failed: {e}", flush=True)
+
+
 def _run_job(job_id: str, audio_path: str, out_dir: Path) -> None:
+    # 粗谱与精修并行：独立子进程 CPU 推理，不阻塞、不占 GPU
+    threading.Thread(target=_coarse_worker,
+                     args=(job_id, audio_path, out_dir),
+                     daemon=True).start()
     try:
         with _GPU_LOCK:
             _set_stage(job_id, "bpm", "BPM 检测")
@@ -201,7 +246,8 @@ class Handler(BaseHTTPRequestHandler):
     def _cors(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "x-filename")
+        self.send_header("Access-Control-Allow-Headers",
+                         "x-filename, x-lyric-b64, content-type")
 
     def _json(self, code: int, obj: dict) -> None:
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -236,7 +282,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = {"stage": j.get("stage", "error"),
                        "pct": float(j.get("pct", 0)),
                        "label": j.get("label", ""),
-                       "elapsed": round(_now() - j.get("t0", _now()), 1)}
+                       "elapsed": round(_now() - j.get("t0", _now()), 1),
+                       "coarse": bool(j.get("coarse", False))}
             self._json(200, out)
             return
         m = re.match(r"^/files/([0-9a-f-]+)/(.+)$", u.path)
@@ -260,8 +307,94 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(404, {"error": "bad path"})
 
+    def _handle_rebpm(self, jid: str) -> None:
+        """手动 BPM 覆盖：只重跑记谱段（复用 notes.json 的分离/转写产物）。
+
+        产物保护：首次改前备份 notes.orig.json；build_notation 成功后才把
+        新 bpm 写回 notes.json；任何异常返回 500 且旧产物保持可用。"""
+        with _LOCK:
+            j = _JOBS.get(jid)
+            if not j:
+                self._json(404, {"error": "job 不存在"})
+                return
+            if j.get("stage") not in ("done", "error"):
+                self._json(409, {"error": "任务进行中，完成后再改 BPM"})
+                return
+            audio = j.get("audio")
+            out_dir = Path(j.get("dir") or (JOBS_ROOT / jid))
+        length = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            body = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            self._json(400, {"error": "bad json"})
+            return
+        try:
+            bpm = float(body.get("bpm"))
+        except (TypeError, ValueError):
+            self._json(400, {"error": "bpm 必须是数字"})
+            return
+        if not 20 <= bpm <= 300:
+            self._json(400, {"error": "bpm 超出范围（20–300）"})
+            return
+        tsig = str(body.get("time_signature") or "") or None
+        notes_p = out_dir / "notes.json"
+        if not notes_p.exists() or not audio or not Path(audio).exists():
+            self._json(400, {"error": "该任务没有可重记谱的产物"})
+            return
+        # 与整条管线共用 GPU 锁：记谱本身是 CPU 活，但避免与运行中任务
+        # 争写 output 目录（非阻塞获取，忙时直接 409）
+        if not _GPU_LOCK.acquire(blocking=False):
+            self._json(409, {"error": "管线忙碌，稍后再试"})
+            return
+        try:
+            import shutil
+            os.environ.setdefault("MUSE_MULTI_INSTRUMENT", "1")
+            os.environ.setdefault("MUSE_MULTI_SEPARATION", "versep_guitar")
+            from src.config import config as cfg
+            from src.notation_layer import build_notation
+            from run_one import assemble_demo
+
+            orig = out_dir / "notes.orig.json"
+            if not orig.exists():
+                shutil.copyfile(notes_p, orig)  # 首次手动改 BPM 前留底
+            notes = json.loads(notes_p.read_text(encoding="utf-8"))
+            notes["bpm"] = bpm
+            if tsig:
+                notes["time_signature"] = tsig
+            # 手动 BPM = 以用户网格为准：自动拍跟踪（beat_times/pulse_sec）
+            # 与手动值语义可能冲突，弃用后回退 onset 格点拟合。
+            for k in ("beat_times", "pulse_sec", "tempo_pulse", "pulse_ql"):
+                notes.pop(k, None)
+            res = build_notation(notes, str(out_dir), mode=cfg.NOTATION_MODE)
+            if not res:
+                self._json(500, {"error": "记谱失败（无可准入轨道）"})
+                return
+            assemble_demo(out_dir, audio, float(res.get("bpm", bpm)))
+            notes_p.write_text(
+                json.dumps(notes, ensure_ascii=False, indent=2),
+                encoding="utf-8")
+            with _LOCK:
+                _JOBS[jid].update({"bpm_override": bpm,
+                                   "label": "BPM 已重记谱",
+                                   "stage_t0": _now()})
+            _persist(jid)
+            self._json(200, {"ok": True,
+                             "bpm": float(res.get("bpm", bpm)),
+                             "time_signature": res.get("time_signature")})
+        except Exception as e:  # noqa: BLE001（桥上失败要回报给前端）
+            import traceback
+            traceback.print_exc()
+            self._json(500, {"error": f"{e}"})
+        finally:
+            _GPU_LOCK.release()
+
     def do_POST(self) -> None:
-        if urlparse(self.path).path != "/transcribe":
+        u = urlparse(self.path)
+        m = re.match(r"^/rebpm/([0-9a-f-]+)$", u.path)
+        if m:
+            self._handle_rebpm(m.group(1))
+            return
+        if u.path != "/transcribe":
             self._json(404, {"error": "bad path"})
             return
         # 单任务串行（GPU 只有一块）：忙时 409
@@ -336,7 +469,8 @@ class Handler(BaseHTTPRequestHandler):
         with _LOCK:
             _JOBS[jid] = {"stage": "bpm", "pct": 0.5, "label": "已入队",
                           "t0": _now(), "stage_t0": _now(), "md5": md5,
-                          "sub_i": 0, "sub_n": 0, "dir": str(out_dir)}
+                          "sub_i": 0, "sub_n": 0, "dir": str(out_dir),
+                          "coarse": False, "audio": str(audio_path)}
         _persist(jid)
         threading.Thread(target=_run_job, args=(jid, str(audio_path), out_dir),
                          daemon=True).start()

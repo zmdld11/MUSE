@@ -33,6 +33,9 @@ export class MidiEngine {
   private playing = false;
   private timer: number | null = null;
   private stops: Array<(time?: number) => void> = [];
+  /** 前端音符过滤（强度下限 / 最短时长）：调度时跳过，不改模型产物 */
+  private minVel = 0;
+  private minDur = 0;
   onEnded: (() => void) | null = null;
 
   private ensureCtx(): AudioContext {
@@ -94,6 +97,12 @@ export class MidiEngine {
     for (const t of this.tracks) {
       t.gain.gain.value = ids.has(t.id) ? 1 : 0;
     }
+  }
+
+  /** 音符过滤阈值（卷帘与播放共用；播放中调整对后续音符即时生效） */
+  setNoteFilter(minVelocity: number, minDuration: number): void {
+    this.minVel = minVelocity;
+    this.minDur = minDuration;
   }
 
   get duration(): number {
@@ -172,8 +181,10 @@ export class MidiEngine {
       while (t.idx < t.notes.length) {
         const n = t.notes[t.idx];
         if (n.onset > horizon) break;
+        const keep = n.velocity >= this.minVel
+          && (n.offset - n.onset) >= this.minDur;
         const time = this.startCtx + (n.onset - this.startPos) / this.rateVal;
-        if (time > now - 0.02) {
+        if (keep && time > now - 0.02) {
           const dur = Math.max(0.05, (n.offset - n.onset) / this.rateVal);
           const stop = t.inst.start({
             note: n.pitch,

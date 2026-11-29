@@ -30,6 +30,11 @@ interface PlayerState {
   processing: PipelineProgress | null; // 一键管线处理中（全局浮层）
   demoSongs: DemoSong[]; // 演示曲库（public/demo v2 清单；空 = 单曲/无）
   activeDemoId: string | null; // 当前加载的演示曲目 id
+  /** 当前一键管线任务 id（仅本地管线产物；手动 BPM 重记谱用） */
+  activeJob: string | null;
+  /** 音符过滤（前端即时生效，免重跑模型）：强度下限 0-1 / 最短时长 0-10s */
+  minVelocity: number;
+  minDuration: number;
 
   setProject: (p: Project | null) => void;
   setLoading: (msg: string | null) => void;
@@ -44,6 +49,9 @@ interface PlayerState {
   setMidiSource: (s: "score" | "raw") => void;
   setProcessing: (p: PipelineProgress | null) => void;
   setDemoSongs: (songs: DemoSong[], activeId: string | null) => void;
+  setActiveJob: (id: string | null) => void;
+  setMinVelocity: (v: number) => void;
+  setMinDuration: (v: number) => void;
   toggleMute: (trackId: string) => void;
   toggleSolo: (trackId: string) => void;
 }
@@ -63,6 +71,9 @@ export const usePlayerStore = create<PlayerState>((set) => ({
   processing: null,
   demoSongs: [],
   activeDemoId: null,
+  activeJob: null,
+  minVelocity: 0,
+  minDuration: 0,
 
   setProject: (p) =>
     set({
@@ -92,6 +103,9 @@ export const usePlayerStore = create<PlayerState>((set) => ({
   setMidiSource: (s) => set({ midiSource: s }),
   setProcessing: (p) => set({ processing: p }),
   setDemoSongs: (songs, activeId) => set({ demoSongs: songs, activeDemoId: activeId }),
+  setActiveJob: (id) => set({ activeJob: id }),
+  setMinVelocity: (v) => set({ minVelocity: Math.max(0, Math.min(1, v)) }),
+  setMinDuration: (v) => set({ minDuration: Math.max(0, Math.min(10, v)) }),
   toggleMute: (trackId) =>
     set((s) => {
       if (!s.project) return s;

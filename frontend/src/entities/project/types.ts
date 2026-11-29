@@ -38,6 +38,7 @@ export interface Project {
   tracks: Track[];
   hasAudio: boolean;
   notation?: NotationMeta; // 记谱层产物（管线 notation/ 目录存在时）
+  coarse?: boolean; // 粗谱预览（精修完成前临时装载，完成后自动替换）
 }
 
 /** 简谱/歌词谱用：量化事件的谱面片段（notation.json tracks[].events[].frags） */
@@ -111,6 +112,7 @@ export interface PipelineProgress {
   pct: number;
   label: string;
   elapsed: number; // 秒
+  coarse?: boolean; // 粗谱预览已就绪（浮层转小卡片，用户可先看先听）
 }
 
 /** 演示曲库条目（public/demo v2 清单） */

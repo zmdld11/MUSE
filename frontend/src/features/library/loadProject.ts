@@ -1,5 +1,11 @@
 import { Midi } from "@tonejs/midi";
-import type { Note, NotationMeta, Project, Track } from "@/entities/project/types";
+import type {
+  Note,
+  NotationMeta,
+  PipelineProgress,
+  Project,
+  Track,
+} from "@/entities/project/types";
 import { usePlayerStore } from "@/entities/project/store";
 import { audioEngine } from "@/features/playback/audioEngine";
 import { midiEngine } from "@/features/playback/midiEngine";
@@ -29,6 +35,7 @@ interface RawProject {
   mids: { name: string; bytes: ArrayBuffer }[];
   infoText?: string;
   notation?: NotationMeta;
+  coarse?: boolean;
 }
 
 /** MIDI 字节 → 轨道列表（GM 音色 + 文件名提示双路判定族与颜色）；
@@ -172,6 +179,7 @@ async function buildAndLoad(raw: RawProject): Promise<Project> {
     tracks,
     hasAudio,
     notation: raw.notation,
+    coarse: raw.coarse,
   };
   store.setProject(project);
   resetMidiCache(); // 换曲后音色缓存失效（轨道集合变了）
@@ -196,6 +204,8 @@ export async function loadDirectoryProject(
     usePlayerStore.getState().setLoading(null);
     throw new Error("目录里没找到音频或 MIDI 文件");
   }
+  lastJob = null;
+  usePlayerStore.getState().setActiveJob(null);
   const name = dir.split(/[\\/]/).pop() ?? dir;
   const raw: RawProject = { name, mids: [], };
   if (s.audio) raw.audioBytes = await tauriReadBytes(s.audio);
@@ -221,6 +231,8 @@ export async function loadDirectoryProject(
 
 /** Web（浏览器开发/将来的网页版）：从 File 列表加载 */
 export async function loadWebFiles(files: File[]): Promise<void> {
+  lastJob = null;
+  usePlayerStore.getState().setActiveJob(null);
   const audio = files.find((f) => isAudioFilename(f.name));
   const mids = files.filter((f) => f.name.toLowerCase().endsWith(".mid"));
   const info = files.find((f) => f.name === "info.json");
@@ -242,6 +254,8 @@ export async function loadDemoProject(
   source: "score" | "raw" = "score",
   resume?: { pos: number; wasPlaying: boolean },
 ): Promise<void> {
+  lastJob = null;
+  usePlayerStore.getState().setActiveJob(null);
   let base = "/demo";
   let midNames = ["guitar.mid"];
   let audioName = "05_kyomu_vocal.flac";
@@ -354,6 +368,123 @@ export function handlePickedFiles(files: File[]): void {
 /** 本地一键管线桥（score_extraction/pipeline_server.py，端口 8420） */
 const PIPE_BASE = "http://127.0.0.1:8420";
 
+/** 当前一键管线任务（手动 BPM 重记谱需要原 File 重载产物） */
+let lastJob: { id: string; audio: File } | null = null;
+
+/** 粗谱预览装载（精修期间）：coarse.mid + 本地音频 → 预览项目 */
+async function loadCoarseProject(job: string, audio: File): Promise<boolean> {
+  const cr = await fetch(`${PIPE_BASE}/files/${job}/coarse.mid`);
+  if (!cr.ok) return false;
+  await buildAndLoad({
+    name: audio.name.replace(/\.[^.]+$/, ""),
+    audioBytes: await audio.arrayBuffer(),
+    mids: [{ name: "coarse.mid", bytes: await cr.arrayBuffer() }],
+    coarse: true,
+  });
+  return true;
+}
+
+/** 精修产物装载：index.json 的 mids 清单 + notation + info（音频用本地 File） */
+async function loadJobProject(
+  job: string,
+  audio: File,
+  progress: "processing" | "loading" = "processing",
+): Promise<void> {
+  const report = (label: string) => {
+    if (progress === "processing") {
+      usePlayerStore.getState().setProcessing({
+        stage: "done", pct: 100, label, elapsed: 0,
+      });
+    } else {
+      usePlayerStore.getState().setLoading(label);
+    }
+  };
+  const idxR = await fetch(`${PIPE_BASE}/files/${job}/index.json`);
+  if (!idxR.ok) throw new Error("管线产物缺失（index.json）");
+  const idx = (await idxR.json()) as {
+    mids?: string[]; name?: string; audio?: string;
+  };
+  const midNames = Array.isArray(idx.mids) ? idx.mids : [];
+  if (midNames.length === 0) throw new Error("管线未产出可播放 MIDI");
+  const [infoR, ...midRs] = await Promise.all([
+    fetch(`${PIPE_BASE}/files/${job}/info.json`).catch(() => null),
+    ...midNames.map((m) =>
+      fetch(`${PIPE_BASE}/files/${job}/${m}`).catch(() => null)),
+  ]);
+  const mids = midNames
+    .map((name, i) => ({ name, res: midRs[i] }))
+    .filter((m) => m.res && m.res.ok);
+  if (mids.length === 0) throw new Error("管线 MIDI 下载失败");
+  let notation: NotationMeta | undefined;
+  try {
+    const nr = await fetch(`${PIPE_BASE}/files/${job}/notation/notation.json`);
+    if (nr.ok) {
+      notation = parseNotationMeta(await nr.text(), {
+        kind: "url",
+        baseUrl: `${PIPE_BASE}/files/${job}`,
+      });
+    }
+  } catch {
+    /* 无记谱输出 */
+  }
+  report("装载卷帘与乐谱…");
+  const name = idx.name ?? audio.name.replace(/\.[^.]+$/, "");
+  const loadWith = async (audioBytes?: ArrayBuffer) =>
+    buildAndLoad({
+      name,
+      audioBytes,
+      mids: await Promise.all(
+        mids.map(async (m) => ({ name: m.name, bytes: await m.res!.arrayBuffer() })),
+      ),
+      infoText: infoR?.ok ? await infoR.text() : undefined,
+      notation,
+    });
+  let project = await loadWith(await audio.arrayBuffer());
+  if (!project.hasAudio) {
+    // 本地 File 解码失败 → 从桥取服务端留存的同一份音频再试（本地二次
+    // 读取/偶发解码异常时这路能救回来；文件名见 index.json 的 audio 字段）
+    try {
+      const af = await fetch(
+        `${PIPE_BASE}/files/${job}/${encodeURIComponent(idx.audio ?? "")}`);
+      if (af.ok) {
+        report("重试装载原曲音频…");
+        project = await loadWith(await af.arrayBuffer());
+      }
+    } catch {
+      /* 服务端副本也取不到 → 走无音频降级 */
+    }
+  }
+  if (!project.hasAudio) {
+    window.alert(
+      "原曲音频无法在浏览器解码，已用 MIDI 播放（转写与谱面不受影响）");
+  }
+}
+
+/** 手动 BPM：只重跑记谱段（分离/转写产物复用），重载并保留播放位置 */
+export async function rerunNotation(bpm: number): Promise<void> {
+  const job = lastJob;
+  if (!job) throw new Error("当前曲目不是本地一键管线产物，无法重记谱");
+  const s = usePlayerStore.getState();
+  const pos = activeEngine().currentTime;
+  const wasPlaying = s.isPlaying;
+  s.setLoading(`按 BPM ${Math.round(bpm)} 重新记谱…`);
+  try {
+    const r = await fetch(`${PIPE_BASE}/rebpm/${job.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bpm }),
+    });
+    if (!r.ok) {
+      const e = (await r.json().catch(() => ({}))) as { error?: string };
+      throw new Error(e.error || `重记谱失败（${r.status}）`);
+    }
+    await loadJobProject(job.id, job.audio, "loading");
+    if (pos > 0.1 || wasPlaying) await resumePlaybackAt(pos, wasPlaying);
+  } finally {
+    usePlayerStore.getState().setLoading(null);
+  }
+}
+
 /** 选择音频（可选同名 .lrc）→ 上传给本地管线 → 轮询进度 → 自动装载产物 */
 export async function startPipelineJob(
   audio: File,
@@ -387,77 +518,26 @@ export async function startPipelineJob(
       throw new Error(detail || `管线服务返回 ${r.status}`);
     }
     const { job } = (await r.json()) as { job: string };
+    lastJob = { id: job, audio };
+    usePlayerStore.getState().setActiveJob(job);
+    let coarseLoaded = false;
     for (;;) {
       await new Promise((res) => setTimeout(res, 600));
       const pr = await fetch(`${PIPE_BASE}/progress/${job}`);
       if (!pr.ok) throw new Error("进度查询失败");
-      const st = (await pr.json()) as {
-        stage: string; pct: number; label: string; elapsed: number;
-      };
+      const st = (await pr.json()) as PipelineProgress;
       setP(st);
+      // 粗谱预览：就绪即装载，用户可先看先听；精修完成后自动替换
+      if (st.coarse && !coarseLoaded && st.stage !== "done") {
+        coarseLoaded = true;
+        void loadCoarseProject(job, audio).catch(() => {
+          /* 粗谱装载失败不打扰：精修结果照常到达 */
+        });
+      }
       if (st.stage === "done") break;
       if (st.stage === "error") throw new Error(st.label || "管线处理失败");
     }
-    // 产物装载：index.json 的 mids 清单 + notation + info（音频用本地 File）
-    const idxR = await fetch(`${PIPE_BASE}/files/${job}/index.json`);
-    if (!idxR.ok) throw new Error("管线产物缺失（index.json）");
-    const idx = (await idxR.json()) as {
-      mids?: string[]; name?: string; audio?: string;
-    };
-    const midNames = Array.isArray(idx.mids) ? idx.mids : [];
-    if (midNames.length === 0) throw new Error("管线未产出可播放 MIDI");
-    const [infoR, ...midRs] = await Promise.all([
-      fetch(`${PIPE_BASE}/files/${job}/info.json`).catch(() => null),
-      ...midNames.map((m) =>
-        fetch(`${PIPE_BASE}/files/${job}/${m}`).catch(() => null)),
-    ]);
-    const mids = midNames
-      .map((name, i) => ({ name, res: midRs[i] }))
-      .filter((m) => m.res && m.res.ok);
-    if (mids.length === 0) throw new Error("管线 MIDI 下载失败");
-    let notation: NotationMeta | undefined;
-    try {
-      const nr = await fetch(`${PIPE_BASE}/files/${job}/notation/notation.json`);
-      if (nr.ok) {
-        notation = parseNotationMeta(await nr.text(), {
-          kind: "url",
-          baseUrl: `${PIPE_BASE}/files/${job}`,
-        });
-      }
-    } catch {
-      /* 无记谱输出 */
-    }
-    setP({ stage: "done", pct: 100, label: "装载卷帘与乐谱…", elapsed: 0 });
-    const name = idx.name ?? audio.name.replace(/\.[^.]+$/, "");
-    const loadWith = async (audioBytes?: ArrayBuffer) =>
-      buildAndLoad({
-        name,
-        audioBytes,
-        mids: await Promise.all(
-          mids.map(async (m) => ({ name: m.name, bytes: await m.res!.arrayBuffer() })),
-        ),
-        infoText: infoR?.ok ? await infoR.text() : undefined,
-        notation,
-      });
-    let project = await loadWith(await audio.arrayBuffer());
-    if (!project.hasAudio) {
-      // 本地 File 解码失败 → 从桥取服务端留存的同一份音频再试（本地二次
-      // 读取/偶发解码异常时这路能救回来；文件名见 index.json 的 audio 字段）
-      try {
-        const af = await fetch(
-          `${PIPE_BASE}/files/${job}/${encodeURIComponent(idx.audio ?? "")}`);
-        if (af.ok) {
-          setP({ stage: "done", pct: 100, label: "重试装载原曲音频…", elapsed: 0 });
-          project = await loadWith(await af.arrayBuffer());
-        }
-      } catch {
-        /* 服务端副本也取不到 → 走无音频降级 */
-      }
-    }
-    if (!project.hasAudio) {
-      window.alert(
-        "原曲音频无法在浏览器解码，已用 MIDI 播放（转写与谱面不受影响）");
-    }
+    await loadJobProject(job, audio);
     usePlayerStore.getState().setDemoSongs([], null); // 非演示曲
     usePlayerStore.getState().setMidiSource("score");
   } catch (e) {

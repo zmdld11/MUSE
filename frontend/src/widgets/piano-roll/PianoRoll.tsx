@@ -34,6 +34,8 @@ export function PianoRoll() {
   const project = usePlayerStore((s) => s.project);
   const theme = usePlayerStore((s) => s.theme);
   const followMode = usePlayerStore((s) => s.followMode);
+  const minVelocity = usePlayerStore((s) => s.minVelocity);
+  const minDuration = usePlayerStore((s) => s.minDuration);
   const tracks = visibleTracks(project);
   const containerRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLCanvasElement>(null);
@@ -138,6 +140,9 @@ export function PianoRoll() {
       ctx.fillStyle = familyColor(theme, track.family);
       if (noteStroke) ctx.strokeStyle = noteStroke;
       for (const n of track.notes) {
+        // 前端过滤（强度/最短时长）：与 MIDI 调度同一阈值，免重跑模型
+        if (n.velocity < minVelocity
+            || n.offset - n.onset < minDuration) continue;
         const x = n.onset * effPps;
         const w = Math.max(2.5, (n.offset - n.onset) * effPps - 1);
         if (x > contentW || x + w < 0) continue;
@@ -202,7 +207,8 @@ export function PianoRoll() {
       }
       rctx.stroke();
     }
-  }, [tracks, contentW, contentH, effPps, pMin, pMax, theme]);
+  }, [tracks, contentW, contentH, effPps, pMin, pMax, theme,
+     minVelocity, minDuration]);
 
   // 播放头 rAF + 跟随：竖线平移（走到 78% 视口才翻页）或卷帘平移（八音盒：
   // 竖线钉在视口 42% 处，内容每帧锁定滚动——暂停时仍可自由滚动）
