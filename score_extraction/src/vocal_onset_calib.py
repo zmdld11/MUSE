@@ -3,11 +3,13 @@
 问题：人声前面的 onset 头都落在「发声起点」（元音起始），而谱面/卡拉OK
 口径的音符起点是字头（GTSinger 的 note_start 与韵核起点中位差 114ms）。
 GTSinger 12 条（4 风格 × 3 段）实测三引擎 onset 相对 GT 中位偏晚：
-some +82ms / m3 +42ms / vt +90ms，按中位偏差整体前移后 note-F1（±50ms）
-some .083→.256、m3 .224→.277、vt .215→.265。
+some +82ms / m3 +42ms / vt +90ms，整体前移后 note-F1（±50ms）
+some .083→.256、m3 .224→.296、vt .215→.277。
 
-默认值 = 上述中位偏差取整；MUSE_VOCAL_ONSET_SHIFT_MS 可覆盖（0 = 关闭，
-负值 = 更早）。只平移 onset、不动 offset（offset 另有 +30ms 校准）。
+默认值：some −80 / m3 −40 = 中位偏差取整；vt 取 −60 而非中位 −90——3 条
+标准子集上 −90 会回退（0.227→0.175）、−60 在 12 条与 3 条上都正向
+（12 条 .215→.277、3 条 .227→.229）。MUSE_VOCAL_ONSET_SHIFT_MS 可覆盖
+（0 = 关闭，负值 = 更早）。只平移 onset、不动 offset（offset 另有 +30ms 校准）。
 逐曲扫描的最优点在 −40~−230ms 间跳动（12 条样本内侧方差大），故不取
 扫描 argmax，只取中位偏差这个稳健量。
 """
@@ -18,7 +20,7 @@ import os
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SHIFT_MS = {"some": -80.0, "m3": -40.0, "vt": -90.0}
+DEFAULT_SHIFT_MS = {"some": -80.0, "m3": -40.0, "vt": -60.0}
 _MIN_DUR = 0.010
 
 

@@ -377,8 +377,18 @@ def append_markdown(payload: dict) -> None:
            f"| {f(st.get('F'))} | {f(lo.get('F'))} | {f(st.get('P'))} "
            f"| {f(st.get('R'))} | {f(ac.get('est_notes'))}/{f(ac.get('ref_notes'))} "
            f"| {f(vc.get('failed'))} |\n")
-    with open(md, "a", encoding="utf-8") as fp:
-        fp.write(row)
+    # 插到主表最后一行之后：RESULTS.md 里还有别的小节与表格，直接 append
+    # 会把行挂到文件末尾（文档尾随表格后面）而脱离主表
+    lines = md.read_text(encoding="utf-8").splitlines()
+    start = next((i for i, ln in enumerate(lines)
+                  if ln.startswith("|---") and ln.count("|") >= 18), None)
+    if start is None:
+        raise RuntimeError(f"{md} 缺少主表表头，无法定位插入点")
+    end = start + 1
+    while end < len(lines) and lines[end].startswith("|"):
+        end += 1
+    lines.insert(end, row.rstrip("\n"))
+    md.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def prune_runs(work_root: Path, keep: int = 3) -> None:

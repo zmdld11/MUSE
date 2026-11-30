@@ -26,7 +26,7 @@
   **改模型代码后须手动同步副本**（塔线源头在 VV-SVT 仓，其余在 `MUSE\train\`）
 - 人声引擎开关 `MUSE_VOCAL_ENGINE = some|m3|vt`（默认 some；vt = VV-SVT 塔式部署配置）
 - 人声 onset 校准 `MUSE_VOCAL_ONSET_SHIFT_MS`（毫秒，负=更早，0=关闭；默认按引擎
-  some −80 / m3 −40 / vt −90，见 `src/vocal_onset_calib.py` 与 `benchmarks/RESULTS.md`）
+  some −80 / m3 −40 / vt −60，见 `src/vocal_onset_calib.py` 与 `benchmarks/RESULTS.md`）
 - **文档 / 基准 / 脚本**：`docs/`（唯一文档入口，`archive/` 放历史稿）、
   `benchmarks/`（按后端版本留档的性能结果）、`tools/bench/`（基准脚本）
 - **`instrument_recognition/` 已移出本仓**（2026-11-30）：`src/` 本就为空、主代码零引用，
