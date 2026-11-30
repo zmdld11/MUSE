@@ -193,6 +193,8 @@ def transcribe_vt(audio_path: str,
               "pitch": int(n["pitch"]), "velocity": 100,
               "confidence": 0.9,      # 与 some_frontend 字段集对齐
               "instrument_class": "melody"} for n in notes]
+    from src.vocal_onset_calib import apply_onset_shift
+    notes = apply_onset_shift(notes, "vt")
     notes.sort(key=lambda n: (n["onset"], n["pitch"]))
     logger.info("[vt] %d notes from %s (tower decode .6/.7/uv.08 + shift "
                 "%.0fms, gate [%d,%d])", len(notes), Path(audio_path).name,

@@ -150,6 +150,8 @@ def transcribe_some(audio_path: str,
                 "pitch": pitch, "velocity": 100,
                 "confidence": 1.0, "instrument_class": "melody",
             })
+    from src.vocal_onset_calib import apply_onset_shift
+    notes = apply_onset_shift(notes, "some")
     notes.sort(key=lambda n: (n["onset"], n["pitch"]))
     logger.info("[some] %d notes (raw %d, vibrato-merged, gate [%d,%d]) from %s",
                 len(notes), len(raw), VOCAL_PITCH_LO, VOCAL_PITCH_HI, audio_path)

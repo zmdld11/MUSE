@@ -126,6 +126,8 @@ def transcribe_m3(audio_path: str,
               "pitch": int(n["pitch"]), "velocity": 100,
               "confidence": 0.9,      # 与 some_frontend 字段集对齐
               "instrument_class": "melody"} for n in notes]
+    from src.vocal_onset_calib import apply_onset_shift
+    notes = apply_onset_shift(notes, "m3")
     notes.sort(key=lambda n: (n["onset"], n["pitch"]))
     logger.info("[m3] %d notes from %s (vowel decode, gate [%d,%d])",
                 len(notes), Path(audio_path).name, 40, 84)

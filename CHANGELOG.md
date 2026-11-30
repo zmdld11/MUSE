@@ -3,6 +3,16 @@
 本项目版本号：后端 `score_extraction/VERSION`，前端 `frontend/package.json`。
 格式参考 Keep a Changelog，版本号遵循 SemVer。
 
+## [0.2.1] — 2026-11-30
+
+### 修复
+
+- **人声 onset 系统性偏晚**：三个引擎的 onset 都落在发声（元音）起点，而谱面
+  口径的音符起点是字头，GTSinger 12 条实测中位偏晚 40–90ms。按逐引擎中位偏差
+  整体前移（some −80ms / m3 −40ms / vt −90ms；只动 onset、不动 offset），
+  note-F1 严格档 some 0.083→0.256、m3 0.224→0.296、vt 0.215→0.265。
+  `MUSE_VOCAL_ONSET_SHIFT_MS` 可覆盖（毫秒，负=更早，0=关闭）。
+
 ## [0.2.0] — 2026-11-30
 
 ### 新增
