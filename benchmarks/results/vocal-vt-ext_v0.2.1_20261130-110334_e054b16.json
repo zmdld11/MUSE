@@ -1,0 +1,226 @@
+{
+  "schema": 1,
+  "kind": "vocal",
+  "backend_version": "0.2.1",
+  "frontend_version": "0.2.0",
+  "git": {
+    "sha": "e054b1668d1d",
+    "branch": "main",
+    "dirty": false
+  },
+  "started_at": "2026-11-30T11:03:25",
+  "trigger": "",
+  "engine": "vt",
+  "cases": [
+    {
+      "ref_notes": 13,
+      "est_notes": 20,
+      "strict": {
+        "P": 0.15,
+        "R": 0.231,
+        "F": 0.182
+      },
+      "loose": {
+        "P": 0.35,
+        "R": 0.538,
+        "F": 0.424
+      },
+      "case": "control-0000",
+      "sec": 4.64,
+      "audio_sec": 8.0
+    },
+    {
+      "ref_notes": 13,
+      "est_notes": 23,
+      "strict": {
+        "P": 0.174,
+        "R": 0.308,
+        "F": 0.222
+      },
+      "loose": {
+        "P": 0.478,
+        "R": 0.846,
+        "F": 0.611
+      },
+      "case": "control-0001",
+      "sec": 0.23,
+      "audio_sec": 7.59
+    },
+    {
+      "ref_notes": 14,
+      "est_notes": 22,
+      "strict": {
+        "P": 0.273,
+        "R": 0.429,
+        "F": 0.333
+      },
+      "loose": {
+        "P": 0.5,
+        "R": 0.786,
+        "F": 0.611
+      },
+      "case": "control-0002",
+      "sec": 0.24,
+      "audio_sec": 7.84
+    },
+    {
+      "ref_notes": 13,
+      "est_notes": 22,
+      "strict": {
+        "P": 0.091,
+        "R": 0.154,
+        "F": 0.114
+      },
+      "loose": {
+        "P": 0.409,
+        "R": 0.692,
+        "F": 0.514
+      },
+      "case": "breathy-0000",
+      "sec": 0.24,
+      "audio_sec": 7.83
+    },
+    {
+      "ref_notes": 13,
+      "est_notes": 21,
+      "strict": {
+        "P": 0.238,
+        "R": 0.385,
+        "F": 0.294
+      },
+      "loose": {
+        "P": 0.429,
+        "R": 0.692,
+        "F": 0.529
+      },
+      "case": "breathy-0001",
+      "sec": 0.23,
+      "audio_sec": 7.78
+    },
+    {
+      "ref_notes": 14,
+      "est_notes": 24,
+      "strict": {
+        "P": 0.292,
+        "R": 0.5,
+        "F": 0.368
+      },
+      "loose": {
+        "P": 0.375,
+        "R": 0.643,
+        "F": 0.474
+      },
+      "case": "breathy-0002",
+      "sec": 0.23,
+      "audio_sec": 7.73
+    },
+    {
+      "ref_notes": 16,
+      "est_notes": 27,
+      "strict": {
+        "P": 0.111,
+        "R": 0.188,
+        "F": 0.14
+      },
+      "loose": {
+        "P": 0.185,
+        "R": 0.312,
+        "F": 0.233
+      },
+      "case": "vibrato-0000",
+      "sec": 0.28,
+      "audio_sec": 9.24
+    },
+    {
+      "ref_notes": 16,
+      "est_notes": 20,
+      "strict": {
+        "P": 0.25,
+        "R": 0.312,
+        "F": 0.278
+      },
+      "loose": {
+        "P": 0.55,
+        "R": 0.688,
+        "F": 0.611
+      },
+      "case": "vibrato-0001",
+      "sec": 0.27,
+      "audio_sec": 8.94
+    },
+    {
+      "ref_notes": 19,
+      "est_notes": 26,
+      "strict": {
+        "P": 0.231,
+        "R": 0.316,
+        "F": 0.267
+      },
+      "loose": {
+        "P": 0.308,
+        "R": 0.421,
+        "F": 0.356
+      },
+      "case": "vibrato-0002",
+      "sec": 0.28,
+      "audio_sec": 9.03
+    },
+    {
+      "ref_notes": 15,
+      "est_notes": 23,
+      "strict": {
+        "P": 0.391,
+        "R": 0.6,
+        "F": 0.474
+      },
+      "loose": {
+        "P": 0.478,
+        "R": 0.733,
+        "F": 0.579
+      },
+      "case": "pharyngeal-0000",
+      "sec": 0.21,
+      "audio_sec": 6.59
+    },
+    {
+      "ref_notes": 13,
+      "est_notes": 16,
+      "strict": {
+        "P": 0.25,
+        "R": 0.308,
+        "F": 0.276
+      },
+      "loose": {
+        "P": 0.562,
+        "R": 0.692,
+        "F": 0.621
+      },
+      "case": "pharyngeal-0001",
+      "sec": 0.19,
+      "audio_sec": 6.32
+    },
+    {
+      "ref_notes": 16,
+      "est_notes": 19,
+      "strict": {
+        "P": 0.368,
+        "R": 0.438,
+        "F": 0.4
+      },
+      "loose": {
+        "P": 0.632,
+        "R": 0.75,
+        "F": 0.686
+      },
+      "case": "pharyngeal-0002",
+      "sec": 0.2,
+      "audio_sec": 7.1
+    }
+  ],
+  "weighted_F_strict": 0.281,
+  "weighted_F_loose": 0.515,
+  "weighted_P_strict": 0.238,
+  "weighted_R_strict": 0.349,
+  "total_sec": 7.28,
+  "audio_sec": 93.99
+}

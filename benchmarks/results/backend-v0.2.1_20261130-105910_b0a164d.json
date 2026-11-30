@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "backend_version": "0.2.1",
+  "frontend_version": "0.2.0",
+  "git": {
+    "sha": "b0a164d8bd4e",
+    "branch": "main",
+    "dirty": false
+  },
+  "trigger": "commit:b0a164d",
+  "note": "",
+  "started_at": "2026-11-30T10:54:56",
+  "audio": "D:\\program_project\\MUSE\\data\\babyslakh\\babyslakh_16k\\Track00001\\mix.wav",
+  "audio_sec": 241.56,
+  "speed": {
+    "bpm_sec": 5.5,
+    "separate_sec": 134.1,
+    "transcribe_sec": 90.0,
+    "notation_sec": 14.3,
+    "total_sec": 244.1,
+    "coarse_sec": 6.7
+  },
+  "accuracy": {
+    "ref_notes": 2059,
+    "est_notes": 1217,
+    "strict": {
+      "P": 0.564,
+      "R": 0.333,
+      "F": 0.419
+    },
+    "loose": {
+      "P": 0.569,
+      "R": 0.337,
+      "F": 0.423
+    },
+    "tracks": [
+      "acoustic_bass",
+      "distorted_guitar",
+      "electric_bass",
+      "electric_piano",
+      "melody",
+      "piano"
+    ]
+  },
+  "validate": {
+    "files": 6,
+    "failed": 0,
+    "detail": []
+  },
+  "vocal": null,
+  "work_dir": "D:\\program_project\\MUSE\\score_extraction\\output\\bench\\v0.2.1_20261130-105456"
+}
