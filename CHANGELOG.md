@@ -3,6 +3,26 @@
 本项目版本号：后端 `score_extraction/VERSION`，前端 `frontend/package.json`。
 格式参考 Keep a Changelog，版本号遵循 SemVer。
 
+## [0.3.0] — 2026-11-30
+
+### 新增
+
+- **元音（韵核）音头输出**：VV-SVT 人声前端新增 `vowel_onsets`（论文部署配方：
+  局部峰 + 贪心间隔抑制 + 三角亚帧插值，阈值 0.5 / 最小间隔 80ms）。元音头用
+  再校准 ckpt（`vt_vheadft_m4.last.ckpt`，与音符 ckpt 共享前端层权与三塔权重、
+  仅 `head_vowel` 不同），只建塔+头（11.4M）并复用同一份前端特征，不额外跑
+  w2v2。结果随 `notes.json` 顶层 `vowel_onsets` 落盘，并计入
+  `source.vocal_lyric_audit.vowel_onsets`。
+
+### 变更
+
+- **默认人声引擎 some → vt（VV-SVT 塔式）**：`MUSE_VOCAL_ENGINE` 未设置时走 vt，
+  some / m3 仍可切换。GTSinger 校准后 note-F1 严格档 vt 0.281 > some 0.256
+  （12 条扩展集）、0.246 > 0.175（3 条标准集）。
+- **vt 显存自适应窗口**：w2v2 自注意力显存随窗长平方增长，8G 卡被桌面程序占掉
+  一半时旧逻辑会整段回退 CPU（一首歌几分钟）。改为按剩余显存分档 90 / 45 / 20s，
+  只有 <2.8G 才落 CPU；日志打印 `loaded … on cuda (win 45s)`。
+
 ## [0.2.1] — 2026-11-30
 
 ### 修复

@@ -9,7 +9,7 @@
 ## 功能亮点
 
 - **多乐器分离**：自研 VER-SEP 3.0b 吉他分离模型（GuitarSet F2' 0.74）负责吉他轨，Demucs / MelBand-RoFormer 负责其余乐器与人声。
-- **多乐器转写**：ByteDance instrument-agnostic AMT（ia-amt）转写乐器声部；人声旋律由 SOME 专项模型从人声 stem 中提取，器乐曲自动回退混音直推。
+- **多乐器转写**：ByteDance instrument-agnostic AMT（ia-amt）转写乐器声部；人声旋律由 VV-SVT 塔式模型（wav2vec2-large 前端）从人声 stem 中提取音符与元音（韵核）音头（可切 SOME / 自研 m3），器乐曲自动回退混音直推。
 - **自动记谱**：节拍/拍速检测 → onset 量化到乐谱格点 → 时值重构（音符/休止/连音）→ 声部分配 → 和弦识别；支持 rubato 曲目的音频提拍吸附。
 - **和声分析**：内置卡农进行 / 王道进行等常见和声模板匹配（含变奏与音型折叠），并基于 CoCoPops-Billboard bigram 语料给出和弦常见度 / 原创度指标。
 - **交互播放器**：卷帘（piano roll）逐音高亮 + OSMD 五线谱光标跟播，MIDI 音源 / 原曲 / 二者叠加三种音源随时切换，各乐器轨道独立静音独奏。
@@ -32,8 +32,8 @@
   VER-SEP 吉他轨     Demucs 乐器轨      MelBand 人声轨
         │                 │                  │
         ▼                 ▼                  ▼
-     ia-amt            ia-amt             SOME
-        │                 │              （人声旋律）
+     ia-amt            ia-amt          VV-SVT
+        │                 │        （音符+元音音头）
         └─────────────────┼──────────────────┘
                           ▼
                  音符层 (notes.json / *.mid)
@@ -135,7 +135,8 @@ data/ .venv/ output/ music/ train/   本地数据集/解释器/产物/训练区�
 ## 路线图
 
 - [x] 一键管线闭环（音频 → 乐谱 → 播放器）
-- [x] 人声旋律轨（MelBand + SOME，预览版）
+- [x] 人声旋律轨（MelBand + VV-SVT 塔式，预览版；SOME / m3 可切）
+- [x] 元音（韵核）音头输出（vt 引擎，供逐字对齐/切分锚点）
 - [ ] 颤音 / 滑音的后处理修正（人声音符过碎问题）
 - [ ] choir / 和声轨的区分
 - [ ] 谱面编排美感（声部排布 · 间距 · 和弦对齐）

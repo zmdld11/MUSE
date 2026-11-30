@@ -24,7 +24,8 @@
 - **`score_extraction/runtime/`（git 隔离）** = 推理代码部署副本：`vocal_crnn/`（m3 引擎三件）、
   `vt/`（塔式引擎件）、`piano/`（model/model_v4）、`notation/`（validate_musicxml）。
   **改模型代码后须手动同步副本**（塔线源头在 VV-SVT 仓，其余在 `MUSE\train\`）
-- 人声引擎开关 `MUSE_VOCAL_ENGINE = some|m3|vt`（默认 some；vt = VV-SVT 塔式部署配置）
+- 人声引擎开关 `MUSE_VOCAL_ENGINE = vt|some|m3`（**默认 vt** = VV-SVT 塔式部署配置，额外
+  产出元音音头；some = 旧默认；m3 = 自研 VocalCRNN）
 - 人声 onset 校准 `MUSE_VOCAL_ONSET_SHIFT_MS`（毫秒，负=更早，0=关闭；默认按引擎
   some −80 / m3 −40 / vt −60，见 `src/vocal_onset_calib.py` 与 `benchmarks/RESULTS.md`）
 - **文档 / 基准 / 脚本**：`docs/`（唯一文档入口，`archive/` 放历史稿）、

@@ -249,12 +249,13 @@ def run_multi_instrument(audio_path: str, output_dir: str, bpm: float,
     # 让路（WDDM 超订实测让子进程慢 10-20×，见 ia_amt_frontend.unload_ia_amt）
     from src.ia_amt_frontend import unload_ia_amt
     unload_ia_amt()
-    # 人声支线骨架（pre 版，2026-08-28 X）：MelBand 分离 + SOME 音符化替代
-    # raw 直推的 melody/choir/harmony 类。必须在 ia-amt run 之后执行——两仓
-    # 库都有顶层 infer.py，SOME 先加载会劫持 ia-amt 的 infer 解析（08-28 VII
-    # 实测）。失败回退旧路径（raw 混音直推的人声类保留）。颤音/碎音算法
-    # 修正 = 下版本已知项（本层不动 SOME 原始输出）。
+    # 人声支线骨架（pre 版，2026-08-28 X）：MelBand 分离 + 人声模型音符化
+    # 替代 raw 直推的 melody/choir/harmony 类（默认 vt=VV-SVT 塔式，可切
+    # some/m3）。必须在 ia-amt run 之后执行——各仓都有顶层 infer.py，先加载
+    # 会劫持 ia-amt 的 infer 解析（08-28 VII 实测）。失败回退旧路径（raw
+    # 混音直推的人声类保留）。
     vocal_notes: list[dict] | None = None
+    vowel_onsets: list[float] = []   # 元音（韵核）音头，仅 vt 引擎产出
     vocal_backbone = ""
     vocal_lyrics: dict | None = None  # 歌词增强层（chars+lines，无 LRC 恒 None）
     vocal_audit: dict = {}
@@ -299,9 +300,10 @@ def run_multi_instrument(audio_path: str, output_dir: str, bpm: float,
                 line_starts = ([l["t0"] for l in lrc["lyric_lines"]]
                                if lrc else None)
                 # 人声骨干可换：MUSE_VOCAL_ENGINE=m3 → 自研 VocalCRNN(m3st500，
-                # 元音头切分)；vt → VV-SVT 塔式（论文部署配置）；默认 some。
+                # 元音头切分)；vt → VV-SVT 塔式（论文部署配置，默认；额外产出
+                # 元音音头）；some → SOME（旧默认）。
                 # 下游增强层各骨干共用。
-                _vocal_engine = os.environ.get("MUSE_VOCAL_ENGINE", "some")
+                _vocal_engine = os.environ.get("MUSE_VOCAL_ENGINE", "vt")
                 if _vocal_engine == "m3":
                     from src.vocal_crnn_frontend import transcribe_m3
                     r = transcribe_m3(vocals_wav, line_boundaries=line_starts)
@@ -312,7 +314,10 @@ def run_multi_instrument(audio_path: str, output_dir: str, bpm: float,
                     r = transcribe_some(vocals_wav, line_boundaries=line_starts)
                 if r["note_count"] >= MIN_CLASS_NOTES:
                     vocal_notes = r["notes"]
+                    vowel_onsets = list(r.get("vowel_onsets") or [])
                     vocal_backbone = f"melband+{_vocal_engine}"
+                    if vowel_onsets:
+                        vocal_audit["vowel_onsets"] = len(vowel_onsets)
                     # offset 能量截断（无歌词依赖，SOME 长音拖尾 p90 +455ms）
                     from src.lyric_align import (detect_ornaments,
                                                  trim_vocal_offsets)
@@ -503,6 +508,8 @@ def run_multi_instrument(audio_path: str, output_dir: str, bpm: float,
         "duration": round(float(duration), 3),
         **beat_info,
         **({"lyrics": vocal_lyrics} if vocal_lyrics else {}),
+        # 元音（韵核）音头：逐字/切分的锚点（vt 引擎产出，其余引擎无此键）
+        **({"vowel_onsets": vowel_onsets} if vowel_onsets else {}),
         "source": {"audio": audio_path, "frontend": "ia_amt:default",
                    "separated": separated,
                    **({"vocal_lyric_audit": vocal_audit} if vocal_audit else {}),
