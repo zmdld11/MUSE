@@ -2,7 +2,8 @@
 
 输入 = multi_instrument 的 notes.json 数据层产物（已过 clean_notes 清洗与
 准入判定）；产出 = notation/notation.json（NotationScore，忠实+量化双模式
-字段）+ notation/solo/{class}.musicxml。规则依据 markdown/记谱规则v1.md：
+字段）+ notation/solo/{class}.musicxml。规则依据
+docs/archive/score-extraction-markdown/记谱规则v1.md：
 
 - 量化（时值 v3，音头保持）：全体池化音头联合拟合 1/12 格的**全局相位
   φ**（Cemgil 2003 量化=推断口径：格点 MAP = 最小位移吸附），φ 平移后

@@ -168,3 +168,7 @@ score_extraction/model/*
 # ---- 2026-09-14 训练代码迁出四区：本仓自训模型训练区（VV-SVT 塔线代码已迁姊妹仓）----
 /train/
 /score_extraction/runtime/
+
+# ---- 性能基准运行时（锁/日志；结果 JSON 与 RESULTS.md 入库）----
+benchmarks/.bench.lock
+benchmarks/bench.log

@@ -6,7 +6,8 @@
 
 本模块只做数据落盘：每类一个 .mid（GM program 取自 ia-amt taxonomy，前端
 按 GM 音色名/族自动着色）+ notes.json（阶段二契约，schema 见
-frontend/markdown/前端计划书.md §6.2）。记谱规则定案见 markdown/记谱规则v1.md，
+frontend/markdown/前端计划书.md §6.2）。记谱规则定案见
+docs/archive/score-extraction-markdown/记谱规则v1.md，
 本模块执行其中的数据层部分（时值清洗 + 轨道准入统计）；Layer 5 组谱留待阶段 19。
 
 启用：MUSE_MULTI_INSTRUMENT=1（开启时替代吉他单线，吉他类已含在输出里）。

@@ -79,10 +79,11 @@ def _git(*args: str) -> str:
 
 
 def git_info() -> dict:
+    # -uno：未跟踪文件（临时下载/日志）不算「被测代码与 tag 不符」
     return {
         "sha": _git("rev-parse", "HEAD")[:12],
         "branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
-        "dirty": bool(_git("status", "--porcelain")),
+        "dirty": bool(_git("status", "--porcelain", "-uno")),
     }
 
 
