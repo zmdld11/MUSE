@@ -79,11 +79,13 @@ def _git(*args: str) -> str:
 
 
 def git_info() -> dict:
-    # -uno：未跟踪文件（临时下载/日志）不算「被测代码与 tag 不符」
+    # -uno 且排除 benchmarks/：未跟踪临时文件与基准自身产物不算
+    # 「被测代码与 tag 不符」
     return {
         "sha": _git("rev-parse", "HEAD")[:12],
         "branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
-        "dirty": bool(_git("status", "--porcelain", "-uno")),
+        "dirty": bool(_git("status", "--porcelain", "-uno", "--", ".",
+                           ":(exclude)benchmarks")),
     }
 
 
