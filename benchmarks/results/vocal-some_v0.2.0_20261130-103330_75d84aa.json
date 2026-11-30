@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "kind": "vocal",
+  "backend_version": "0.2.0",
+  "frontend_version": "0.2.0",
+  "git": {
+    "sha": "75d84aa25180",
+    "branch": "main",
+    "dirty": true
+  },
+  "started_at": "2026-11-30T10:33:13",
+  "trigger": "vocal-compare",
+  "engine": "some",
+  "cases": [
+    {
+      "ref_notes": 13,
+      "est_notes": 10,
+      "strict": {
+        "P": 0.0,
+        "R": 0.0,
+        "F": 0.0
+      },
+      "loose": {
+        "P": 0.2,
+        "R": 0.154,
+        "F": 0.174
+      },
+      "case": "breathy",
+      "sec": 15.65,
+      "audio_sec": 7.83
+    },
+    {
+      "ref_notes": 16,
+      "est_notes": 14,
+      "strict": {
+        "P": 0.214,
+        "R": 0.188,
+        "F": 0.2
+      },
+      "loose": {
+        "P": 0.214,
+        "R": 0.188,
+        "F": 0.2
+      },
+      "case": "vibrato",
+      "sec": 0.14,
+      "audio_sec": 9.24
+    },
+    {
+      "ref_notes": 15,
+      "est_notes": 12,
+      "strict": {
+        "P": 0.083,
+        "R": 0.067,
+        "F": 0.074
+      },
+      "loose": {
+        "P": 0.417,
+        "R": 0.333,
+        "F": 0.37
+      },
+      "case": "pharyngeal",
+      "sec": 0.08,
+      "audio_sec": 6.59
+    }
+  ],
+  "weighted_F_strict": 0.098,
+  "weighted_F_loose": 0.25,
+  "weighted_P_strict": 0.106,
+  "weighted_R_strict": 0.091,
+  "total_sec": 16.1,
+  "audio_sec": 23.66
+}

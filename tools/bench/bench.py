@@ -51,6 +51,19 @@ GTSINGER_CASES = [
 ]
 GTSINGER_ROOT = ROOT / "data" / "GTSinger"
 
+# 扩展集（--vocal-extended）：四种唱法 × 3 条 = 12 条，降方差用
+GTSINGER_EXTENDED = [
+    (f"{style}-{i:04d}", f"{rel}/{i:04d}")
+    for style, rel in (
+        ("control", "Chinese/ZH-Alto-1/Breathy/不再见/Control_Group"),
+        ("breathy", "Chinese/ZH-Alto-1/Breathy/不再见/Breathy_Group"),
+        ("vibrato", "Chinese/ZH-Alto-1/Vibrato/不再见/Vibrato_Group"),
+        ("pharyngeal",
+         "Chinese/ZH-Alto-1/Pharyngeal/不为谁而作的歌/Pharyngeal_Group"),
+    )
+    for i in range(3)
+]
+
 
 # ---------------------------------------------------------------- 元信息
 
@@ -264,8 +277,9 @@ def musicxml_checks(out_dir: Path) -> dict:
     return {"files": len(files), "failed": failed, "detail": notes[:5]}
 
 
-def vocal_accuracy(engine: str) -> dict:
-    """人声引擎单独测（干净人声直入，不做分离）：GTSinger 三条加权 F1。"""
+def vocal_accuracy(engine: str, cases: list | None = None) -> dict:
+    """人声引擎单独测（干净人声直入，不做分离）：GTSinger 加权 F1。"""
+    cases = cases or GTSINGER_CASES
     sys.path.insert(0, str(SE))
     if engine == "vt":
         from src.vt_frontend import transcribe_vt as fn  # noqa: PLC0415
@@ -275,7 +289,8 @@ def vocal_accuracy(engine: str) -> dict:
         from src.some_frontend import transcribe_some as fn  # noqa: PLC0415
 
     rows = []
-    for name, rel in GTSINGER_CASES:
+    t_all = time.time()
+    for name, rel in cases:
         base = GTSINGER_ROOT / rel
         gt_json, wav = base.with_suffix(".json"), base.with_suffix(".wav")
         if not gt_json.exists() or not wav.exists():
@@ -291,25 +306,34 @@ def vocal_accuracy(engine: str) -> dict:
                 ivs.append([float(s), float(e)])
                 ps.append(float(p))
         import numpy as np  # noqa: PLC0415
+        t0 = time.time()
         r = fn(str(wav))
+        sec = round(time.time() - t0, 2)
         est = r.get("notes", [])
         e_iv = np.array([[n["onset"], n["offset"]] for n in est]) if est \
             else np.zeros((0, 2))
         e_p = np.array([float(n["pitch"]) for n in est]) if est else np.zeros(0)
         sc = note_scores(np.array(ivs), np.array(ps), e_iv, e_p)
-        sc["case"] = name
+        sc.update(case=name, sec=sec,
+                  audio_sec=round(_duration(wav), 2))
         rows.append(sc)
         print(f"[bench]   vocal {name}: F strict={sc['strict']['F']} "
-              f"loose={sc['loose']['F']}", flush=True)
+              f"loose={sc['loose']['F']} P={sc['strict']['P']} "
+              f"R={sc['strict']['R']} notes={sc['est_notes']}/"
+              f"{sc['ref_notes']} {sec}s", flush=True)
 
-    def weighted(tag: str) -> float | None:
-        num = sum(r[tag]["F"] * r["ref_notes"] for r in rows)
+    def weighted(tag: str, key: str = "F") -> float | None:
+        num = sum(r[tag][key] * r["ref_notes"] for r in rows)
         den = sum(r["ref_notes"] for r in rows)
         return round(num / den, 3) if den else None
 
     return {"engine": engine, "cases": rows,
             "weighted_F_strict": weighted("strict"),
-            "weighted_F_loose": weighted("loose")}
+            "weighted_F_loose": weighted("loose"),
+            "weighted_P_strict": weighted("strict", "P"),
+            "weighted_R_strict": weighted("strict", "R"),
+            "total_sec": round(time.time() - t_all, 2),
+            "audio_sec": round(sum(r["audio_sec"] for r in rows), 2)}
 
 
 # ---------------------------------------------------------------- 留档
@@ -376,6 +400,10 @@ def main() -> int:
     ap.add_argument("--skip-accuracy", action="store_true")
     ap.add_argument("--vocal", action="store_true",
                     help="额外测人声引擎（GTSinger 三条，按当前 MUSE_VOCAL_ENGINE）")
+    ap.add_argument("--vocal-only", action="store_true",
+                    help="只测人声引擎（跳过全链/准度），结果单独留档")
+    ap.add_argument("--vocal-extended", action="store_true",
+                    help="人声测扩展集（4 唱法 × 3 条 = 12 条，降方差）")
     args = ap.parse_args()
 
     if args.detach:
@@ -393,6 +421,35 @@ def main() -> int:
 
         version, ginfo = backend_version(), git_info()
         started = dt.datetime.now().isoformat(timespec="seconds")
+        engine = os.environ.get("MUSE_VOCAL_ENGINE", "some")
+
+        if args.vocal_only:
+            print(f"[bench] vocal-only engine={engine} @ {ginfo['sha']}",
+                  flush=True)
+            vocal = vocal_accuracy(
+                engine,
+                GTSINGER_EXTENDED if args.vocal_extended else None)
+            RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+            stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+            tag = f"{engine}{'-ext' if args.vocal_extended else ''}"
+            out = RESULTS_DIR / (f"vocal-{tag}_v{version}_{stamp}_"
+                                 f"{ginfo.get('sha', '')[:7] or 'nogit'}.json")
+            payload = {"schema": 1, "kind": "vocal",
+                       "backend_version": version,
+                       "frontend_version": frontend_version(),
+                       "git": ginfo, "started_at": started,
+                       "trigger": args.trigger, **vocal}
+            out.write_text(json.dumps(payload, ensure_ascii=False, indent=2)
+                           + "\n", encoding="utf-8")
+            print(f"[bench] vocal {engine}: F 严 "
+                  f"{vocal['weighted_F_strict']} / 宽 "
+                  f"{vocal['weighted_F_loose']}，P "
+                  f"{vocal['weighted_P_strict']} R "
+                  f"{vocal['weighted_R_strict']}，"
+                  f"{vocal['total_sec']}s/{vocal['audio_sec']}s 音频", flush=True)
+            print(f"[bench] 完成 → {out}", flush=True)
+            return 0
+
         work_root = SE / "output" / "bench"
         work = work_root / f"v{version}_{dt.datetime.now():%Y%m%d-%H%M%S}"
         work.mkdir(parents=True, exist_ok=True)
@@ -430,7 +487,8 @@ def main() -> int:
             "speed": speed,
             "accuracy": accuracy,
             "validate": validate,
-            "vocal": vocal_accuracy(os.environ.get("MUSE_VOCAL_ENGINE", "some"))
+            "vocal": vocal_accuracy(
+                engine, GTSINGER_EXTENDED if args.vocal_extended else None)
                      if args.vocal else None,
             "work_dir": str(work),
         }
