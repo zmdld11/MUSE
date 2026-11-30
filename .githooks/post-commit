@@ -1,0 +1,25 @@
+#!/bin/sh
+# 后端版本变更 → 后台跑一遍性能基准（速度+准度），结果带版本号留档。
+# 规则：改 score_extraction/VERSION 就是"后端发版"，本 hook 自动触发；
+# 结果写 benchmarks/results/backend-v<版本>_<时间>_<sha>.json，
+# headline 追加进 benchmarks/RESULTS.md。
+# 关闭：MUSE_NO_BENCH_HOOK=1；日志：benchmarks/bench.log
+[ "${MUSE_NO_BENCH_HOOK:-0}" = "1" ] && exit 0
+cd "$(git rev-parse --show-toplevel)" 2>/dev/null || exit 0
+
+changed=$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null)
+case "$changed" in
+  *score_extraction/VERSION*) ;;
+  *) exit 0 ;;
+esac
+
+PY=env/python.exe
+[ -x .venv/python.exe ] && PY=.venv/python.exe
+if [ ! -x "$PY" ]; then
+  echo "[bench] 未找到解释器 $PY，跳过（可手动跑 tools/bench/bench.py）"
+  exit 0
+fi
+
+echo "[bench] 后端版本变更（v$(cat score_extraction/VERSION)）→ 后台跑性能基准"
+"$PY" tools/bench/bench.py --detach \
+  --trigger "commit:$(git rev-parse --short HEAD)" >/dev/null 2>&1 || true

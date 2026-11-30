@@ -86,6 +86,15 @@ function musePipelineBridge(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), musePipelineBridge()],
+  // 前端版本号唯一来源 = package.json（src-tauri/tauri.conf.json 同步改）；
+  // 打前端版本标签、顶栏展示都读它
+  define: {
+    __APP_VERSION__: JSON.stringify(
+      JSON.parse(
+        fs.readFileSync(new URL("./package.json", import.meta.url), "utf-8"),
+      ).version,
+    ),
+  },
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },

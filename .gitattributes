@@ -1,0 +1,3 @@
+# hook 脚本必须 LF：CRLF 会让 sh 的 shebang 带 \r 而无法执行
+.githooks/* text eol=lf
+*.sh text eol=lf

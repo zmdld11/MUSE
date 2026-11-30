@@ -73,6 +73,12 @@ export function TransportBar() {
         <span className="text-base font-semibold tracking-[0.18em] text-accent">
           MUSE
         </span>
+        <span
+          className="tnum select-none text-[10px] leading-none text-content-3"
+          title="前端版本（后端版本见 /health 与 benchmarks/RESULTS.md）"
+        >
+          v{__APP_VERSION__}
+        </span>
       </div>
       <IconButton
         title="打开目录（管线输出目录或音频文件夹）"

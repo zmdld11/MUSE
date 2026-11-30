@@ -4,7 +4,7 @@
 
 给定一段歌曲音频（mp3 / flac / wav），MUSE 自动完成乐器分离、多乐器转写、人声旋律提取，再把转写结果量化记谱为五线谱（MusicXML），并在网页播放器里提供「卷帘 + 谱面 + 原曲」三视图对照播放：谱面逐音光标跟播、原始音频与 MIDI 合成音可任意叠加试听。
 
-当前状态：**v0.1.0-pre（预览版）**——单人 demo 闭环已通，模型与记谱规则仍在迭代。
+当前状态：**v0.2.0（预览版）**——单人 demo 闭环已通，模型与记谱规则仍在迭代。
 
 ## 功能亮点
 
@@ -88,6 +88,15 @@ env/python.exe pipeline_server.py   # 127.0.0.1:8420
 ## 开发验证
 
 改动发布前按 [`VALIDATION.md`](VALIDATION.md) 的模板记录：构建与测试、真实曲 case、交互勾验、已知风险。
+
+## 版本与性能基准
+
+- 版本号唯一来源：后端 `score_extraction/VERSION`，前端 `frontend/package.json`（播放器顶栏显示 `v…`）；前端版本同时同步到 `src-tauri/tauri.conf.json`。
+- 发版 = 改版本号 → 建 annotated tag（`backend-v0.2.0` / `frontend-v0.2.0`）。
+- **后端版本变更会自动跑性能基准**：`.githooks/post-commit` 检测到 `score_extraction/VERSION` 改动后，在后台执行 `tools/bench/bench.py`（`MUSE_NO_BENCH_HOOK=1` 可关；日志 `benchmarks/bench.log`）。首次克隆需执行一次 `git config core.hooksPath .githooks` 启用。
+- 基准口径：冷启动全链（BPM → 三路分离 → 转写 → 记谱 → 打包）逐阶段墙钟 + 粗谱预览耗时；准度 = BabySlakh Track00001 全混 note-F1（mir_eval，严格 ±50ms/±50cent 与宽松 ±100ms/±100cent，不含 offset）+ MusicXML 校验失败数。
+- 结果按后端版本留档：`benchmarks/results/backend-v<版本>_<时间>_<sha>.json`，headline 追加到 [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)，可随时按版本回溯对比。
+- 手动跑：`env/python.exe tools/bench/bench.py`（`--vocal` 加测人声引擎，`--skip-accuracy` 只测速度）。
 
 ## 仓库结构
 

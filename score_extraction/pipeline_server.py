@@ -41,6 +41,15 @@ JOBS_ROOT = SE / "output" / "web_jobs"
 PORT = 8420
 COARSE_TIMEOUT = 240  # 粗谱预览子进程上限（秒）；超时静默放弃，不影响精修
 
+
+def backend_version() -> str:
+    """后端版本号（score_extraction/VERSION 单行）。改它=发版点，
+    .githooks/post-commit 会据此自动跑一遍性能基准（tools/bench）。"""
+    try:
+        return (SE / "VERSION").read_text(encoding="utf-8").strip() or "0.0.0"
+    except OSError:
+        return "0.0.0"
+
 # 阶段 → (pct 起点, pct 终点, 预估秒[阶段内插值用])
 # 2026-08-31 上调：分离段已是三模型串行（VER-SEP bigshifts4 + Mega 钢琴
 # stem + MelBand 人声），5 分钟曲实测 ~4-5 分钟；转写段 3 路 ia + SOME。
@@ -267,7 +276,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         u = urlparse(self.path)
         if u.path == "/health":
-            self._json(200, {"ok": True})
+            self._json(200, {"ok": True, "version": backend_version()})
             return
         m = re.match(r"^/progress/([0-9a-f-]+)$", u.path)
         if m:
@@ -491,7 +500,8 @@ def main() -> int:
     _load_persisted()
     threading.Thread(target=_pct_thread, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    print(f"[pipeline-server] http://127.0.0.1:{PORT} （Ctrl+C 退出）", flush=True)
+    print(f"[pipeline-server] http://127.0.0.1:{PORT} "
+          f"(backend v{backend_version()}, Ctrl+C 退出)", flush=True)
     srv.serve_forever()
     return 0
 
