@@ -351,6 +351,30 @@ function ScoreCanvas({
         }[] = [];
         const anchors: { ql: number; x: number; rowIdx: number }[] = [];
         const ml = inst.graphic?.MeasureList ?? [];
+        type StaffEntry = {
+          getAbsoluteTimestamp?: () => { RealValue?: number };
+          PositionAndShape: BB;
+          graphicalVoiceEntries?: {
+            notes?: { sourceNote?: { isRest?: () => boolean } }[];
+          }[];
+        };
+        /** 同一小节内按真实音符的 (ql → x) 线性插值；用来给休止符定位 */
+        const interpRestX = (
+          notes: { ql: number; x: number }[],
+          ql: number,
+        ): number | null => {
+          if (notes.length === 0) return null;
+          let prev: { ql: number; x: number } | null = null;
+          let next: { ql: number; x: number } | null = null;
+          for (const n of notes) {
+            if (n.ql <= ql) prev = n;
+            else if (!next) next = n;
+          }
+          if (prev && next && next.ql > prev.ql) {
+            return prev.x + ((ql - prev.ql) / (next.ql - prev.ql)) * (next.x - prev.x);
+          }
+          return (prev ?? next ?? notes[0]).x;
+        };
         // 每小节四分数（拍号推导，替代硬编码 4 拍）：SourceMeasures 时间戳
         // 单位 = whole note，相邻小节差的中位数 ×4 即每小节 quarter 数——
         // 3/4、6/8 曲沿用 *4 会整体越播越歪
@@ -378,27 +402,47 @@ function ScoreCanvas({
           let w = 0;
           let yTop = Infinity;
           let yBot = -Infinity;
-          const entries: { ql: number; x: number }[] = [];
-        for (const gm of ml[i] ?? []) {
-          // 新歌吉他谱实测 OSMD MeasureList 行内可含 undefined 条目
-          // （谱表缺失行），不 guard 会炸整段渲染（2026-08-30 夏日案例）
-          if (!gm?.PositionAndShape) continue;
-          const bb = gm.PositionAndShape;
-          const left = bb.absolutePosition.x - bb.size.width / 2;
-          x = Math.min(x, left);
-          w = Math.max(w, bb.size.width);
-          yTop = Math.min(yTop, bb.absolutePosition.y - bb.size.height / 2);
-          yBot = Math.max(yBot, bb.absolutePosition.y + bb.size.height / 2);
-          for (const se of gm.staffEntries ?? []) {
-            if (!se?.PositionAndShape) continue;
-            const ts = se.getAbsoluteTimestamp?.();
-            if (!ts) continue;
+          const entries: {
+            ql: number;
+            x: number;
+            rest: boolean;
+            staff: number;
+          }[] = [];
+          const staves = ml[i] ?? [];
+          for (let si = 0; si < staves.length; si++) {
+            const gm = staves[si];
+            // 新歌吉他谱实测 OSMD MeasureList 行内可含 undefined 条目
+            // （谱表缺失行），不 guard 会炸整段渲染（2026-08-30 夏日案例）
+            if (!gm?.PositionAndShape) continue;
+            const bb = gm.PositionAndShape;
+            const left = bb.absolutePosition.x - bb.size.width / 2;
+            x = Math.min(x, left);
+            w = Math.max(w, bb.size.width);
+            yTop = Math.min(yTop, bb.absolutePosition.y - bb.size.height / 2);
+            yBot = Math.max(yBot, bb.absolutePosition.y + bb.size.height / 2);
+            for (const se of gm.staffEntries ?? []) {
+              if (!se?.PositionAndShape) continue;
+              const ts = se.getAbsoluteTimestamp?.();
+              if (!ts) continue;
+              const noteObjs =
+                (se as unknown as StaffEntry).graphicalVoiceEntries
+                  ?.flatMap((gv) => gv?.notes ?? []) ?? [];
+              // 无音符条目 = music21 放和弦符号用的 <forward> 占位：时间戳
+              // 在小节中间，刻版位置却贴在小节左缘 → 当锚点会让光标在该
+              // 时刻跳回小节开头再跳回来（2026-11-30 用户报"有的音突然
+              // 跳回小节最开头"）。直接丢弃，它不是可点击的谱面内容。
+              if (noteObjs.length === 0) continue;
+              const allRest = noteObjs.every(
+                (n) => n?.sourceNote?.isRest?.() === true,
+              );
               // OSMD 时间戳单位=全音符（MusicXML n/(4·divisions) 约定），
               // timeMap/QL 是四分音符单位 → ×4 换算（08-28 用户报"歌放到
               // 1/4 光标就到谱尾"= 4× 速率错位的根因）
               entries.push({
                 ql: Number(ts.RealValue ?? 0) * 4,
                 x: se.PositionAndShape.absolutePosition.x,
+                rest: allRest,
+                staff: si,
               });
             }
           }
@@ -406,12 +450,22 @@ function ScoreCanvas({
           // 谱内时间统一 whole 单位；timeMap 的 QL 是全曲绝对值（quarter）
           // 小节时间戳是渲染谱相对值 + barShift 平移到全曲绝对域
           const qlWholes = wholeTs[i] ?? i;
+          const rowIdx = rows.length;
           rows.push({ ql: qlWholes * 4 + barShift, x, w, yTop, yBot });
+          // 所有锚点的 x 都对齐到"主谱表真实音符"的 (ql→x) 基准上：
+          // 1) 休止符字形按"时值中点"排版（长休止被排到小节偏右），字形 x
+          //    不能当时间锚（2026-11-30 跳回小节开头同一批报告）；
+          // 2) 吉他谱第二份 TAB 谱表用三连音改写，时间网格与主谱表差 ~1/12
+          //    拍，两表混用会在同一时刻左右打摆 8-10px。
+          const notesOf = (arr: typeof entries) =>
+            arr.filter((e) => !e.rest).sort((a, b) => a.ql - b.ql);
+          const staff0Notes = notesOf(entries.filter((e) => e.staff === 0));
+          const basis = staff0Notes.length ? staff0Notes : notesOf(entries);
           for (const e of entries) {
             anchors.push({
               ql: e.ql + barShift,
-              x: e.x,
-              rowIdx: rows.length - 1,
+              x: interpRestX(basis, e.ql) ?? e.x,
+              rowIdx,
             });
           }
         }
@@ -425,6 +479,47 @@ function ScoreCanvas({
           dedup.push(a);
         }
         anchorsRef.current = dedup;
+        if (import.meta.env.DEV) {
+          // 光标漂移排查用（仅 dev）：锚点/小节行真实几何暴露到 window，
+          // 可在控制台复算任意 ql 落点，不必等播放复现
+          (window as unknown as Record<string, unknown>).__museScore = {
+            track: active,
+            tracks: notation.tracks.map((t) => t.instrumentClass),
+            minBar: trackMeta.minBar,
+            qlPerMeasure,
+            rows,
+            anchors: dedup,
+            // 逐小节原始 staffEntry（排查用）：staff 序号 + 时间戳 + x + 是否休止
+            scanMeasure: (mi: number) => {
+              const out: unknown[] = [];
+              (ml[mi] ?? []).forEach((gm, si) => {
+                for (const se of gm?.staffEntries ?? []) {
+                  const ts = se.getAbsoluteTimestamp?.();
+                  if (!ts) continue;
+                  const ve = (
+                    se as unknown as {
+                      graphicalVoiceEntries?: {
+                        notes?: { sourceNote?: { isRest?: () => boolean } }[];
+                      }[];
+                    }
+                  ).graphicalVoiceEntries?.[0];
+                  out.push({
+                    staff: si,
+                    ql: Number(ts.RealValue ?? 0) * 4,
+                    x: se.PositionAndShape.absolutePosition.x,
+                    w: se.PositionAndShape.size.width,
+                    rest: ve?.notes?.some((n) => n.sourceNote?.isRest?.()) ?? null,
+                    pitches: ve?.notes?.map(
+                      (n) => (n.sourceNote as unknown as { Pitch?: { halfTone?: number } })
+                        ?.Pitch?.halfTone ?? null,
+                    ),
+                  });
+                }
+              });
+              return out;
+            },
+          };
+        }
         const ov = document.createElement("div");
         // 无 left transition：rAF 逐帧定位本身平滑；换行时 left 跨千像素
         // 过渡反而产生"向左扫回行首"残影（2026-08-29 光标漂移报告#3）
@@ -528,6 +623,12 @@ function ScoreCanvas({
         const r = rows[Math.min(rowIdx, rows.length - 1)];
         ov.style.display = "block";
         ov.style.left = `${10 * x * zoom}px`;
+        if (import.meta.env.DEV) {
+          // 播放期光标采样（仅 dev）：复现/回归漂移用
+          (window as unknown as Record<string, unknown>).__museCursor = {
+            t, ql, x, rowIdx, playing: usePlayerStore.getState().isPlaying,
+          };
+        }
         // 上下各延长 1.2 个谱线间距，保证贯穿多谱表行（标准谱+TAB）
         ov.style.top = `${10 * (r.yTop - 1.2) * zoom}px`;
         ov.style.height = `${10 * (r.yBot - r.yTop + 2.4) * zoom}px`;
