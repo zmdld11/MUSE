@@ -30,10 +30,52 @@
 - **`instrument_recognition/` 已移出本仓**（2026-11-30）：`src/` 本就为空、主代码零引用，
   归档在 `D:\program_project\instrument-recognition-legacy`（其 6.8G 自带 env 已删）
 
-## 工作流
+## 开发规范（对齐《软件开发全流程规范》v2.3，2026-11-30 并入）
 
-- 系统改动照旧：**当天改动当天 commit，commit 后直接 push origin**（09-08 授权；
-  tag/Release 仍等用户指令）
+> 完整手册：`D:\program_project\dev-workflow\开发规范-zmdld11.md`
+> （源仓库 https://github.com/zmdld11/dev-workflow ，改动以该仓库为准）。
+> 下面是本项目实际执行的裁剪版：个人项目，不引入 PR 评审 / 分支保护 / 双周迭代。
+
+### 流程
+
+1. **调研先行**：新功能先看开源方案、论文、同类项目，结论落到 issue 或 docs，不留在对话里。
+2. **issue 驱动**：一个功能 / 一个 bug / 一次重构 = 一个 issue；开工前写清
+   背景与目标、实现规划（方案要点 / 涉及文件）、验收标准。粒度 = 方案级
+   （一个方案从提出到结算写在一个 issue，衍生方案另开）。
+3. **非平凡任务先出规格**：先给实现计划（改哪些文件、分几步、怎么验证），
+   经用户确认再写码。
+4. 开发 → 验证 → 当天 commit → push（本项目 2026-09-08 起授权直接 push main）。
+
+### 验证门（本项目的 CI 替代品；仓库未配 GitHub Actions）
+
+- 前端：`pnpm --dir frontend build`（`tsc --noEmit && vite build`）必须绿。
+- 后端：`python -m py_compile` 改动文件；跑 `score_extraction/test/` 相关单测。
+- 性能 / 准度：后端管线改动必须能过 `tools/bench/bench.py`；发版基线见
+  `benchmarks/RESULTS.md`（准度确定性、速度有 ±10% 抖动，跨版本优先看 F1）。
+- 真实曲手测与交互勾验写进 `VALIDATION.md`；没测的项必须写明，不许报"应该没问题"。
+
+### commit 与版本
+
+- Conventional Commits（`feat/fix/docs/refactor/test/chore`）+ issue 号；
+  一个 commit 只做一件事；推送前检查改动与新增文件不含密钥/账号。
+- SemVer；后端版本唯一来源 `score_extraction/VERSION`，前端 `frontend/package.json`
+  （并同步 `src-tauri/tauri.conf.json`）。
+- 发版：改版本号 → 更新 `CHANGELOG.md` → 建 annotated tag
+  `backend-vX.Y.Z` / `frontend-vX.Y.Z` → push。**发版动作按用户指令执行**
+  （tag/Release 默认等指令，不自行发）。
+- 后端版本变更会自动跑性能基准（`.githooks/post-commit`，见 README）。
+
+### agent 协作
+
+- **危险操作二次审核**：删除、批量变更、改写 git 历史、仓库外系统级操作，
+  执行前展示完整命令与影响，经用户确认再动；本地 `add`/`commit` 自主，
+  `push` 按项目授权。
+- subagent 可并行与长时间监测，但**禁止 subagent 再派生 subagent**。
+- 每次推送后检查新 issue / PR；有新内容先出后续规划待批，不擅自开工。
+- 本文件只写 agent 推断不出来的约定（命令、路径、硬约束），保持短小可执行。
+
+## 研究线与服务器
+
 - 研究类请求（模型训练/评测/论文写作）→ 按 VV-SVT/AGENTS.md 执行；
   塔线代码直接改 VV-SVT 仓（live 树），m 系/吉他/分离训练线改 `MUSE\train\`
 
@@ -44,6 +86,8 @@
 2. 本机 python = 项目根 `.venv/python.exe`（2026-11-30 由 `env/` 改名），
    且 cwd 必须在项目根（相对路径锚点）
 3. 服务器只动 `~/zmdld11`；大上传前 `df -h` 现查；删任何东西先报清单等用户点头
-4. 公开仓库只放识谱系统：研究产物（新脚本/权重/记录）一律不 `git add`，
+4. 公开仓库只放识谱系统：论文研究产物（训练脚本/权重/实验记录）一律不 `git add`，
    `.gitignore` 已隔离 `/train/`、`score_extraction/runtime/`、权重与产物目录；
-   研究数字/内容绝不进本仓（commit、issue 一律不进）
+   **论文研究数字绝不进本仓（commit、issue 一律不进）**。
+   例外：系统性能基准（`benchmarks/` 的耗时/note-F1/校验结果）属工程回归指标，
+   按用户要求入库并在 issue 中引用。

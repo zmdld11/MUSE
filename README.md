@@ -91,7 +91,7 @@ pnpm dev        # http://localhost:5173
 ## 版本与性能基准
 
 - 版本号唯一来源：后端 `score_extraction/VERSION`，前端 `frontend/package.json`（播放器顶栏显示 `v…`）；前端版本同时同步到 `src-tauri/tauri.conf.json`。
-- 发版 = 改版本号 → 建 annotated tag（`backend-v0.2.0` / `frontend-v0.2.0`）。
+- 用户可读的版本说明见 [`CHANGELOG.md`](CHANGELOG.md)；发版 = 改版本号 + 更新 CHANGELOG → 建 annotated tag（`backend-v0.2.0` / `frontend-v0.2.0`）。
 - **后端版本变更会自动跑性能基准**：`.githooks/post-commit` 检测到 `score_extraction/VERSION` 改动后，在后台执行 `tools/bench/bench.py`（`MUSE_NO_BENCH_HOOK=1` 可关；日志 `benchmarks/bench.log`）。首次克隆需执行一次 `git config core.hooksPath .githooks` 启用。
 - 基准口径：冷启动全链（BPM → 三路分离 → 转写 → 记谱 → 打包）逐阶段墙钟 + 粗谱预览耗时；准度 = BabySlakh Track00001 全混 note-F1（mir_eval，严格 ±50ms/±50cent 与宽松 ±100ms/±100cent，不含 offset）+ MusicXML 校验失败数。
 - 结果按后端版本留档：`benchmarks/results/backend-v<版本>_<时间>_<sha>.json`，headline 追加到 [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)，可随时按版本回溯对比。
@@ -115,7 +115,8 @@ tools/bench/             性能基准脚本（速度 + 准度）
 benchmarks/              基准结果（RESULTS.md + results/*.json，按后端版本留档）
 docs/                    项目文档（README 索引；archive/ 为历史稿）
 notebook/                Obsidian 研究笔记（架构/文献/实验结论）
-data/ .venv/ output/ music/ checkpoints/ train/   本地数据/解释器/产物（git 忽略）
+checkpoints/             ia-amt 运行权重（best_model*.pth，不入库）
+data/ .venv/ output/ music/ train/   本地数据集/解释器/产物/训练区（git 忽略）
 ```
 
 ## 致谢与引用

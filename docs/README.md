@@ -7,6 +7,7 @@
 | 文档 | 内容 |
 |---|---|
 | [`../README.md`](../README.md) | 项目总览、管线架构、快速开始、版本与性能基准 |
+| [`../CHANGELOG.md`](../CHANGELOG.md) | 用户可读的版本变更说明 |
 | [`../VALIDATION.md`](../VALIDATION.md) | 发版验证记录（构建、真实曲 case、交互勾验、已知风险） |
 | [`../AGENTS.md`](../AGENTS.md) | 仓库布局与工作规则（每次会话自动加载） |
 | [`../benchmarks/RESULTS.md`](../benchmarks/RESULTS.md) | 后端性能基准结果（按版本留档） |
