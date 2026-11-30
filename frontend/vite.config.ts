@@ -49,8 +49,8 @@ function musePipelineBridge(): Plugin {
             return;
           }
           const pyPath = process.platform === "win32"
-            ? path.join(root, "env", "python.exe")
-            : path.join(root, "env", "bin", "python");
+            ? path.join(root, ".venv", "python.exe")
+            : path.join(root, ".venv", "bin", "python");
           if (!fs.existsSync(pyPath) || !fs.existsSync(script)) {
             console.log(`[pipeline-bridge] 未找到 ${pyPath} 或 pipeline_server.py，跳过`);
             return;

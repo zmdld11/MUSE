@@ -132,3 +132,32 @@
 - 自动基准占 GPU 约 5 分钟（后台运行，日志 `benchmarks/bench.log`）；
   与用户正在跑的一键转写同时进行会有显存竞争风险
 - 基准目前只覆盖一首 BabySlakh 曲目；曲目/曲风扩展待后续（多曲取中位数）
+
+---
+
+## 2026-11-30 — 工作区整理（随 v0.2.0）
+
+### 变更
+
+- `env/` → `.venv/`：同一套 conda 布局环境改目录名（不是 venv 迁移）；代码 4 处引用同步
+  （`frontend/vite.config.ts`、`score_extraction/src/versep_sep.py`、`piano_stem_sep.py`）
+- `instrument_recognition/` 整体移出仓库 → `D:\program_project\instrument-recognition-legacy`；
+  其 6.8G 自带 env 经确认删除（归档目录剩 40M：ckpt / 实验输出 / data 脚本）。
+  依据：`src/` 与 `test/` 均为空、主代码零引用，已完全脱离管线
+- `source_separation/` 只留 `versep/` 运行权重（`versep_sep.py` 唯一依赖）；
+  `data` 9.4G + `output` 222M + `model` 108M + `pretrained` 160M + `demucs-main` + 训练脚本
+  迁 `train/legacy/source_separation/`（git 隔离）
+- 文档收拢 `docs/`：新增 `docs/README.md` 索引，`docs/archive/` 收 2026-07 方案、
+  `score_extraction/markdown/` 全部设计稿、项目重启计划书；`mirlab_tmp.html` 移出仓库（未删）
+- `MUSE.code-workspace` 去掉「乐器识别工作区」（本地文件，不入库）
+
+### 验证
+
+- `.venv/python.exe -I -c "import sys, torch, librosa, pretty_midi, mir_eval"`：通过；
+  `sys.prefix` 指向新目录，`torch 2.5.1`、`cuda True`；`.venv/bin/cudart64_110.dll` 在位
+  （MSST 子进程 PATH 依赖）
+- `pipeline_server` 启动：`/health` → `{"ok": true, "version": "0.2.0"}`
+- `pnpm build`：通过（6.7s）
+- 全链快速冒烟（GTSinger 单句 wav，改目录名后重跑）：BPM → 三路分离（VER-SEP /
+  bs-roformer 钢琴 / MelBand 人声）→ ia-amt + SOME 全部正常加载与推理；
+  10s 单句片段被记谱准入层判为「无准入轨道」（预期行为，未走到 MusicXML 导出）

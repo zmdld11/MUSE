@@ -32,7 +32,7 @@ if not os.path.isabs(CKPT_PATH):
     CKPT_PATH = os.path.join(VERSEP_DIR, CKPT_PATH)
 CONFIG_PATH = os.path.join(VERSEP_DIR, "config_guitar_finetune_v1.yaml")
 MSST_INFERENCE = os.path.join(SE_ROOT, "external", "Music-Source-Separation-Training", "inference.py")
-ENV_BIN = os.path.join(os.path.dirname(SE_ROOT), "env", "bin")
+ENV_BIN = os.path.join(os.path.dirname(SE_ROOT), ".venv", "bin")
 
 
 def _fs_resolve(path: str) -> str | None:

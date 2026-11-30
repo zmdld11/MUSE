@@ -10,12 +10,14 @@
 - `D:\program_project\VV-SVT-Paper` — 论文写作与投稿、调研与选题、文献库（纯文本）
 - dyylab 服务器 `~/zmdld11/score_extraction` — **仍是 09-14 前旧布局**，迁服待办见 VV-SVT issue 板
 
-## 仓库布局（2026-09-14 训练代码迁出后）
+## 仓库布局（2026-11-30 工作区整理后）
 
-- **四大工作区只留运行必需**：`score_extraction/src/`（管线）+ `score_extraction/model/`
-  （运行 ckpt：`vocal_crnn/m3st500`、`vt_demo/` 三件套）+ `score_extraction/external/`
-  （第三方权重）+ `score_extraction/data/`（仅 2 个先验 JSON）+ `score_extraction/output/`
-  （仅 web_jobs/one_click）+ `instrument_recognition/`、`source_separation/`、`frontend/`
+- **两大工作区只留运行必需**：`score_extraction/`（管线 `src/` + 运行 ckpt `model/`
+  + 第三方权重 `external/` + 先验 `data/` + 产物 `output/`）、`frontend/`
+  （React 播放器 + `src-tauri/` 桌面壳）
+- **`source_separation/`** 只留分离模型运行权重 `versep/`（`versep_sep.py` 硬编码）；
+  训练/评测遗留件（data/model/output/pretrained/demucs-main/src）已迁
+  `train/legacy/source_separation/`（git 隔离）
 - **`MUSE\train\`（git 隔离）** = 本仓自训模型训练区：`vocal_crnn/`（m 系生产线）、
   `guitar_crnn/`、`sep_tasep/`、`piano_legacy/`、`nam/`、`build/`（数据构建）、
   `eval/`（MUSE 线评测）、`data/ model/ output/ legacy/`（训练数据/研究 ckpt/实验产物归档）
@@ -23,6 +25,10 @@
   `vt/`（塔式引擎件）、`piano/`（model/model_v4）、`notation/`（validate_musicxml）。
   **改模型代码后须手动同步副本**（塔线源头在 VV-SVT 仓，其余在 `MUSE\train\`）
 - 人声引擎开关 `MUSE_VOCAL_ENGINE = some|m3|vt`（默认 some；vt = VV-SVT 塔式部署配置）
+- **文档 / 基准 / 脚本**：`docs/`（唯一文档入口，`archive/` 放历史稿）、
+  `benchmarks/`（按后端版本留档的性能结果）、`tools/bench/`（基准脚本）
+- **`instrument_recognition/` 已移出本仓**（2026-11-30）：`src/` 本就为空、主代码零引用，
+  归档在 `D:\program_project\instrument-recognition-legacy`（其 6.8G 自带 env 已删）
 
 ## 工作流
 
@@ -35,7 +41,8 @@
 
 1. git：**当天改动当天 commit，commit 后直接 push origin**（push 授权 2026-09-08；
    跨天未提交修改曾整块丢失）；tag/Release 仍等用户指令
-2. 本机 python = 项目根 `env/python.exe`，且 cwd 必须在项目根（相对路径锚点）
+2. 本机 python = 项目根 `.venv/python.exe`（2026-11-30 由 `env/` 改名），
+   且 cwd 必须在项目根（相对路径锚点）
 3. 服务器只动 `~/zmdld11`；大上传前 `df -h` 现查；删任何东西先报清单等用户点头
 4. 公开仓库只放识谱系统：研究产物（新脚本/权重/记录）一律不 `git add`，
    `.gitignore` 已隔离 `/train/`、`score_extraction/runtime/`、权重与产物目录；

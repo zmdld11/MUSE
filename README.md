@@ -49,23 +49,23 @@
 
 ### 环境
 
-- Windows + Python 虚拟环境（仓库根 `env/`，含全部后端依赖：torch / demucs / librosa / pretty_midi 等）
+- Windows + Python 虚拟环境（仓库根 `.venv/`，含全部后端依赖：torch / demucs / librosa / pretty_midi 等）
 - 前端：Node 18+ 与 pnpm
 - `score_extraction/external/` 下的第三方仓库与预训练权重（ia-amt、SOME、MSST、MelBand-RoFormer 权重等）不入库，需自备后放置到该目录
 
 ### 后端：一键转写
 
-```bash
-cd score_extraction
+命令都在**项目根**执行（管线内部相对路径以根为锚点）。
 
+```bash
 # 单曲：音频 → 分离 → 转写 → 记谱 → 前端 demo 包
-env/python.exe run_one.py <audio> --demo
+.venv/python.exe score_extraction/run_one.py <audio> --demo
 
 # 把多个管线输出目录同步为前端曲库（frontend/public/demo）
-env/python.exe run_one.py --demo-sync <管线输出目录1> <目录2> …
+.venv/python.exe score_extraction/run_one.py --demo-sync <管线输出目录1> <目录2> …
 
 # 分离模式开关（off / versep_guitar 默认 / versep_demucs）
-env/python.exe run_one.py <audio> --sep versep_guitar
+.venv/python.exe score_extraction/run_one.py <audio> --sep versep_guitar
 ```
 
 ### 前端：播放器
@@ -79,8 +79,7 @@ pnpm dev        # http://localhost:5173
 ### 网页端一键转写（本地桥）
 
 ```bash
-cd score_extraction
-env/python.exe pipeline_server.py   # 127.0.0.1:8420
+.venv/python.exe score_extraction/pipeline_server.py   # 127.0.0.1:8420
 ```
 
 桥启动后，播放器页「选择文件」选任意音频即自动走完整管线（进度浮层分阶段显示），完成后直接装载卷帘与谱面。转写启动约 10 秒后先出粗谱预览，可先看先听；左栏可调音符过滤与手动 BPM。
@@ -96,25 +95,27 @@ env/python.exe pipeline_server.py   # 127.0.0.1:8420
 - **后端版本变更会自动跑性能基准**：`.githooks/post-commit` 检测到 `score_extraction/VERSION` 改动后，在后台执行 `tools/bench/bench.py`（`MUSE_NO_BENCH_HOOK=1` 可关；日志 `benchmarks/bench.log`）。首次克隆需执行一次 `git config core.hooksPath .githooks` 启用。
 - 基准口径：冷启动全链（BPM → 三路分离 → 转写 → 记谱 → 打包）逐阶段墙钟 + 粗谱预览耗时；准度 = BabySlakh Track00001 全混 note-F1（mir_eval，严格 ±50ms/±50cent 与宽松 ±100ms/±100cent，不含 offset）+ MusicXML 校验失败数。
 - 结果按后端版本留档：`benchmarks/results/backend-v<版本>_<时间>_<sha>.json`，headline 追加到 [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)，可随时按版本回溯对比。
-- 手动跑：`env/python.exe tools/bench/bench.py`（`--vocal` 加测人声引擎，`--skip-accuracy` 只测速度）。
+- 手动跑：`.venv/python.exe tools/bench/bench.py`（`--vocal` 加测人声引擎，`--skip-accuracy` 只测速度）。
 
 ## 仓库结构
 
 ```
-score_extraction/        后端管线
+score_extraction/        后端管线（运行时必需）
   run_one.py             一键流 CLI（音频 → 记谱 → demo 包）
-  pipeline_server.py     网页端一键转写本地桥（HTTP）
+  pipeline_server.py     网页端一键转写本地桥（HTTP；/health 带版本号）
+  VERSION                后端版本号（改它 = 发版，自动触发性能基准）
   src/                   分离 / 转写 / 记谱 / 和弦 / 导出各层实现
-  eval/                  评测脚本（GuitarSet / MIR-1K / 大横评等）
-  train/                 VER-SEP 与转写模型训练
-  markdown/              设计文档与路线决策记录
+  model/ external/       运行期权重（自训部署件 + 第三方，不入库）
+  runtime/               推理代码部署副本（git 隔离，改模型须手动同步）
+  test/                  后端单测
 frontend/                网页播放器（React + Vite + Tailwind + OSMD）
-  src-tauri/             Tauri 桌面壳（可选）
-source_separation/       VER-SEP 分离模型训练（服务器侧）
-instrument_recognition/  早期乐器识别模块
-MUSENote/                研究笔记（按主题整理的文献综述与结论）
-docs/ · 汇报/            项目文档与进度汇报
-progress.md findings.md  开发日志与实验结论（持续更新）
+  src-tauri/             Tauri 桌面壳
+source_separation/       分离模型运行权重 versep/（训练件已迁 train/legacy/）
+tools/bench/             性能基准脚本（速度 + 准度）
+benchmarks/              基准结果（RESULTS.md + results/*.json，按后端版本留档）
+docs/                    项目文档（README 索引；archive/ 为历史稿）
+notebook/                Obsidian 研究笔记（架构/文献/实验结论）
+data/ .venv/ output/ music/ checkpoints/ train/   本地数据/解释器/产物（git 忽略）
 ```
 
 ## 致谢与引用

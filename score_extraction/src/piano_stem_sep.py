@@ -58,7 +58,7 @@ def separate_piano_bsroformer(audio_path: str, output_dir: str) -> str | None:
     if not os.path.exists(local_audio):
         shutil.copy2(audio_path, local_audio)
     env = dict(os.environ)
-    env["PATH"] = (os.path.join(os.path.dirname(_SE), "env", "bin")
+    env["PATH"] = (os.path.join(os.path.dirname(_SE), ".venv", "bin")
                    + os.pathsep + env.get("PATH", ""))
     env.setdefault("HF_ENDPOINT", "https://hf-mirror.com")  # 免 HF 心跳 SSL 重试
     env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
